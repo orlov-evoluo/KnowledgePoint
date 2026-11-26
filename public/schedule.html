@@ -337,6 +337,10 @@
         links.push(link(cabinet(fresh ? `/practice/${lesson.testKey}` : `/practice/${lesson.testKey}/result`), "Тест"));
       }
       const homeworkPath = `${path}?expandHomework=true`;
+      const testingOnly = /тестирован/i.test(lesson.name || "");
+      if (testingOnly) {
+        return links.length ? `<div class="links">${links.join("")}</div>` : "";
+      }
       if (known.needTutor === false) links.push(link(cabinet(homeworkPath), "Самопроверка"));
       else if (lesson.homework != null) {
         const chat = chatPath(lesson);

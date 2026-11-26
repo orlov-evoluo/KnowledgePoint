@@ -508,14 +508,63 @@
       return `${count.completed}/${count.total}`;
     }
 
-    function homeworkStats(course) {
-      if (course.needTutor === false) return { main: "самопроверка", extra: "" };
-      const homeworks = course.homeworks || { accepted: 0, fixRequired: 0, total: 0 };
-      if (!homeworks.total) return { main: "нет", extra: "" };
+    function courseHomework(course) {
+      if (course.needTutor === false) return { accepted: 0, total: 0 };
+      if (!course.detail) return course.homeworks || { accepted: 0, total: 0 };
+      const real = (course.detail.lessons || []).filter((lesson) => lesson.homework != null && !testingOnlyHomework(lesson));
       return {
-        main: `${homeworks.accepted}/${homeworks.total} · ${percent(homeworks.accepted, homeworks.total)}%`,
-        extra: homeworks.fixRequired ? `${homeworks.fixRequired} на доработке` : "",
+        accepted: real.filter((lesson) => lesson.status === "accepted").length,
+        total: real.length,
       };
+    }
+
+    function rnoRatio(course) {
+      const stats = course.detail?.course?.generalStats || [];
+      const item = stats.find((stat) => stat.type === "fixRequired");
+      const match = String(item?.total || "").match(/(\d+)\s+из\s+(\d+)/);
+      if (!match) return null;
+      return { done: Number(match[1]), total: Number(match[2]) };
+    }
+
+    function summedHomework() {
+      const sum = { accepted: 0, total: 0 };
+      courses.forEach((course) => {
+        if (course.needTutor === false) return;
+        const homework = courseHomework(course);
+        sum.accepted += homework.accepted || 0;
+        sum.total += homework.total || 0;
+      });
+      return sum;
+    }
+
+    function summedRno() {
+      const sum = { done: 0, total: 0, pending: false };
+      courses.forEach((course) => {
+        if (course.needTutor === false) return;
+        if (!course.detail) {
+          sum.pending = true;
+          return;
+        }
+        const rno = rnoRatio(course);
+        if (!rno || !rno.total) return;
+        sum.done += rno.done;
+        sum.total += rno.total;
+      });
+      return sum;
+    }
+
+    function homeworkStats(course) {
+      if (course.needTutor === false) return "самопроверка";
+      const homeworks = courseHomework(course);
+      if (!homeworks.total) return "нет";
+      return `${homeworks.accepted}/${homeworks.total} · ${percent(homeworks.accepted, homeworks.total)}%`;
+    }
+
+    function rnoText(course) {
+      if (!course.detail) return "…";
+      const rno = rnoRatio(course);
+      if (!rno || !rno.total) return "нет";
+      return `${rno.done}/${rno.total}`;
     }
 
     function testQuantity(test) {
@@ -604,6 +653,10 @@
       return /тестирован/i.test(lesson.name || "");
     }
 
+    function hasTest(lesson) {
+      return Boolean(lesson.test || lesson.testKey);
+    }
+
     function testTaken(lesson) {
       const test = lesson.test;
       if (!test) return false;
@@ -612,10 +665,14 @@
       return typeof test.successRation === "number";
     }
 
+    function onlyTest(lesson) {
+      return hasTest(lesson) && (testingOnlyHomework(lesson) || lesson.homework == null);
+    }
+
     function workState(lesson, needTutor) {
       if (needTutor === false) return { kind: "self", label: "Самопроверка" };
+      if (onlyTest(lesson) && testTaken(lesson)) return { kind: "done", label: "Выполнено" };
       if (lesson.homework == null) return null;
-      if (lesson.status === "rejected" && testingOnlyHomework(lesson) && testTaken(lesson)) return null;
       const known = WORK[lesson.status];
       if (known) return { kind: known[0], label: known[1] };
       return null;
@@ -638,6 +695,7 @@
     }
 
     function writtenLink(courseId, lesson, needTutor) {
+      if (testingOnlyHomework(lesson)) return "";
       const homeworkPath = `/course/${courseId}/lesson/${lesson.id}?expandHomework=true`;
       if (needTutor === false) return link(cabinet(homeworkPath), "Самопроверка");
       if (lesson.homework == null) return "";
@@ -680,9 +738,12 @@
       if (model.needTutor === false) {
         items.push(["Сдано", "самопроверка", false]);
       } else {
-        const homeworks = model.homeworks || { accepted: 0, fixRequired: 0, total: 0 };
+        const homeworks = model.homeworks || { accepted: 0, total: 0 };
         items.push(["Сдано", homeworks.total ? `${homeworks.accepted}/${homeworks.total} · ${percent(homeworks.accepted, homeworks.total)}%` : "нет", false]);
-        items.push(["Доработка", String(homeworks.fixRequired || 0), (homeworks.fixRequired || 0) > 0]);
+        const rno = model.rno;
+        if (rno?.pending) items.push(["РНО", "…", false]);
+        else if (rno?.total) items.push(["РНО", `${rno.done}/${rno.total}`, rno.done < rno.total]);
+        else if (model.detail) items.push(["РНО", "нет", false]);
       }
       return items;
     }
@@ -700,16 +761,21 @@
       }
       const tests = overallTest();
       const course = courses.find((item) => item.id === openCourseId);
+      const overallRno = summedRno();
       const overall = `<div class="stat-group"><p class="stat-caption all">Все курсы</p><div class="stats-row">${statRow(summaryItems({
         webinars: general.webinars,
-        homeworks: general.homeworks,
+        homeworks: summedHomework(),
+        rno: overallRno,
         test: { completed: tests.completed, total: tests.total },
         testQuality: tests.quality,
         testPending: tests.pending,
       }))}</div></div>`;
+      const courseRno = course ? rnoRatio(course) : null;
       const selected = course ? `<div class="stat-group"><p class="stat-caption">${esc(course.courseName)}</p><div class="stats-row">${statRow(summaryItems({
         webinars: course.webinars,
-        homeworks: course.homeworks,
+        homeworks: courseHomework(course),
+        rno: course.detail ? { done: courseRno?.done || 0, total: courseRno?.total || 0 } : { pending: true },
+        detail: Boolean(course.detail),
         test: course.test,
         testQuality: course.testQuality,
         testPending: !course.detail,
@@ -730,11 +796,12 @@
         return;
       }
       coursesEl.innerHTML = visible.map((course) => {
-        const homework = homeworkStats(course);
         const teacher = course.teacher;
         const teacherName = teacher ? `${teacher.firstName} ${teacher.lastName}` : "";
         const current = openCourseId === course.id ? ' aria-current="true"' : "";
-        const homeworkExtra = homework.extra ? `<span class="extra need">· ${esc(homework.extra)}</span>` : "";
+        const ratio = course.needTutor === false ? null : rnoRatio(course);
+        const rnoMark = ratio && ratio.total && ratio.done < ratio.total ? " need" : "";
+        const rno = course.needTutor === false ? "" : `<li><span>РНО</span><span class="value${rnoMark}" data-rno="${course.id}">${esc(rnoText(course))}</span></li>`;
         return `<button class="course" type="button" data-id="${course.id}"${current}>
           <div class="course-top">
             <h2>${esc(course.courseName)}</h2>
@@ -743,7 +810,8 @@
           <ul class="course-stats">
             <li><span>Вебинары</span><span class="value" data-webinars="${course.id}">${esc(countLine(course.webinars, "нет"))}</span></li>
             <li><span>Тесты</span><span class="value" data-tests="${course.id}">${esc(testCardText(course))}</span></li>
-            <li><span>Домашка</span><span class="value">${esc(homework.main)}${homeworkExtra}</span></li>
+            <li><span>Домашка</span><span class="value" data-homework="${course.id}">${esc(homeworkStats(course))}</span></li>
+            ${rno}
           </ul>
         </button>`;
       }).join("");
@@ -828,8 +896,14 @@
       const webinars = coursesEl.querySelector(`[data-webinars="${course.id}"]`);
       if (webinars) webinars.textContent = countLine(course.webinars, "нет");
       const tests = coursesEl.querySelector(`[data-tests="${course.id}"]`);
-      if (!tests) return;
-      tests.textContent = testCardText(course);
+      if (tests) tests.textContent = testCardText(course);
+      const homework = coursesEl.querySelector(`[data-homework="${course.id}"]`);
+      if (homework) homework.textContent = homeworkStats(course);
+      const rno = coursesEl.querySelector(`[data-rno="${course.id}"]`);
+      if (!rno) return;
+      const ratio = rnoRatio(course);
+      rno.textContent = rnoText(course);
+      rno.classList.toggle("need", Boolean(ratio && ratio.total && ratio.done < ratio.total));
     }
 
     function enrichCourses() {
