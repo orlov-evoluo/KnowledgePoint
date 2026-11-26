@@ -75,7 +75,7 @@ class LoginApiTest {
         org.mockito.ArgumentMatchers.argThat(body ->
             body.contains("\"username\":\"pupil\"") && body.contains("\"password\":\"secret\"")),
         org.mockito.ArgumentMatchers.<Map<String, String>>argThat(headers ->
-            "2.1.5+592".equals(headers.get("x-service-version"))));
+            "2.1.8+606".equals(headers.get("x-service-version"))));
   }
 
   @Test

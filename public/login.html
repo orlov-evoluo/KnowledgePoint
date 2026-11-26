@@ -171,8 +171,10 @@
     const TOKEN_KEY = "knowledgepoint.token";
     const VERSION_KEY = "knowledgepoint.service.version";
     const BUILD_KEY = "knowledgepoint.service.build";
-    const DEFAULT_VERSION = "2.1.5";
-    const DEFAULT_BUILD = "592";
+    const DEFAULT_VERSION = "2.1.8";
+    const DEFAULT_BUILD = "606";
+    const PREVIOUS_VERSION = "2.1.5";
+    const PREVIOUS_BUILD = "592";
     const form = document.querySelector("#login-form");
     const username = document.querySelector("#username");
     const password = document.querySelector("#password");
@@ -193,8 +195,16 @@
       if (nextBuild) localStorage.setItem(BUILD_KEY, nextBuild);
     }
 
-    version.value = stored(VERSION_KEY, DEFAULT_VERSION);
-    build.value = stored(BUILD_KEY, DEFAULT_BUILD);
+    let nextVersion = stored(VERSION_KEY, DEFAULT_VERSION);
+    let nextBuild = stored(BUILD_KEY, DEFAULT_BUILD);
+    if (nextVersion === PREVIOUS_VERSION && nextBuild === PREVIOUS_BUILD) {
+      nextVersion = DEFAULT_VERSION;
+      nextBuild = DEFAULT_BUILD;
+      localStorage.setItem(VERSION_KEY, nextVersion);
+      localStorage.setItem(BUILD_KEY, nextBuild);
+    }
+    version.value = nextVersion;
+    build.value = nextBuild;
     version.addEventListener("change", rememberService);
     build.addEventListener("change", rememberService);
 
