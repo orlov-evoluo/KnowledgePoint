@@ -200,7 +200,7 @@
         <button type="button" class="pill" data-toggle="chart">График</button>
         <button type="button" class="pill" data-toggle="table">Таблица</button>
       </div>
-      <p class="hint">Курсы и статусы без выбора показывают всё. Показатели и вид включаются по отдельности. Просмотры сюда не входят.</p>
+      <p class="hint">Курсы и статусы без выбора показывают всё. Показатели и вид включаются по отдельности.</p>
     </div>
     <div class="charts" id="charts"></div>
     <div class="wrap" id="table"></div>
@@ -831,7 +831,7 @@
         note.textContent = "В сохранённых снимках ещё нет курсов, тестов, домашек и РНО. Нажмите «Сохранить сегодняшний снимок» ещё раз.";
         return;
       }
-      note.textContent = "Снимок активного журнала за сегодняшний день по Москве. Повторное сохранение обновляет этот день. Просмотры не сохраняются.";
+      note.textContent = "Снимок активного журнала за сегодняшний день по Москве. Повторное сохранение обновляет этот день.";
       const result = view.scope === "courses" ? courseView()
         : view.scope === "tests" ? testView()
         : view.scope === "homeworks" ? homeworkView()

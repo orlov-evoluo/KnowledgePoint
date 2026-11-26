@@ -308,13 +308,6 @@
 
     .course h2 { margin: 0; font-size: 0.95rem; font-weight: 600; }
 
-    .fraction {
-      flex: none;
-      color: var(--muted);
-      font-variant-numeric: tabular-nums;
-      font-size: 0.85rem;
-    }
-
     .meta {
       margin: 0.3rem 0 0;
       color: var(--muted);
@@ -383,8 +376,6 @@
     .lesson.fix { --edge: var(--fix); }
     .lesson.done { --edge: var(--done); }
     .lesson.self { --edge: var(--self); }
-    .lesson.unwatched { --edge: var(--unwatched); }
-    .lesson.watched { --edge: var(--watched); }
 
     .lesson h3 { margin: 0; font-size: 0.98rem; font-weight: 600; }
 
@@ -451,8 +442,6 @@
       </form>
       <section class="stats" id="stats" aria-live="polite"></section>
       <div class="legend" id="legend" role="group" aria-label="Фильтр по статусам">
-        <button type="button" class="watched" data-kind="watched" aria-pressed="false">Просмотрено</button>
-        <button type="button" class="unwatched" data-kind="unwatched" aria-pressed="false">Не просмотрено</button>
         <button type="button" class="todo" data-kind="todo" aria-pressed="false">Не сделано</button>
         <button type="button" class="fix" data-kind="fix" aria-pressed="false">На доработке</button>
         <button type="button" class="done" data-kind="done" aria-pressed="false">Выполнено</button>
@@ -596,16 +585,9 @@
       return CABINET + path;
     }
 
-    function watched(lesson) {
-      if (lesson.type === "text") return Boolean(lesson.isTextLessonWatched || lesson.isWatched);
-      return Boolean(lesson.isWatched);
-    }
-
     function lessonStatusKeys(lesson, needTutor) {
-      const keys = [watched(lesson) ? "watched" : "unwatched"];
       const work = workState(lesson, needTutor);
-      if (work) keys.push(work.kind);
-      return keys;
+      return work ? [work.kind] : [];
     }
 
     function matchesStatuses(keys) {
@@ -618,9 +600,22 @@
       return course.lessonKeys.some((keys) => matchesStatuses(keys));
     }
 
+    function testingOnlyHomework(lesson) {
+      return /тестирован/i.test(lesson.name || "");
+    }
+
+    function testTaken(lesson) {
+      const test = lesson.test;
+      if (!test) return false;
+      if (test.isSuccess === true) return true;
+      if (test.score != null) return true;
+      return typeof test.successRation === "number";
+    }
+
     function workState(lesson, needTutor) {
       if (needTutor === false) return { kind: "self", label: "Самопроверка" };
       if (lesson.homework == null) return null;
+      if (lesson.status === "rejected" && testingOnlyHomework(lesson) && testTaken(lesson)) return null;
       const known = WORK[lesson.status];
       if (known) return { kind: known[0], label: known[1] };
       return null;
@@ -672,7 +667,6 @@
 
     function summaryItems(model) {
       const items = [
-        ["Уроки", model.watches && model.watches.total ? `${model.watches.completed}/${model.watches.total}` : "нет", false],
         ["Вебинары", countLine(model.webinars, "нет"), false],
       ];
       const quantity = testQuantity(model.test);
@@ -707,7 +701,6 @@
       const tests = overallTest();
       const course = courses.find((item) => item.id === openCourseId);
       const overall = `<div class="stat-group"><p class="stat-caption all">Все курсы</p><div class="stats-row">${statRow(summaryItems({
-        watches: general.watches,
         webinars: general.webinars,
         homeworks: general.homeworks,
         test: { completed: tests.completed, total: tests.total },
@@ -715,7 +708,6 @@
         testPending: tests.pending,
       }))}</div></div>`;
       const selected = course ? `<div class="stat-group"><p class="stat-caption">${esc(course.courseName)}</p><div class="stats-row">${statRow(summaryItems({
-        watches: course.watches,
         webinars: course.webinars,
         homeworks: course.homeworks,
         test: course.test,
@@ -738,7 +730,6 @@
         return;
       }
       coursesEl.innerHTML = visible.map((course) => {
-        const watches = course.watches || { completed: 0, total: 0 };
         const homework = homeworkStats(course);
         const teacher = course.teacher;
         const teacherName = teacher ? `${teacher.firstName} ${teacher.lastName}` : "";
@@ -747,7 +738,6 @@
         return `<button class="course" type="button" data-id="${course.id}"${current}>
           <div class="course-top">
             <h2>${esc(course.courseName)}</h2>
-            <span class="fraction">${watches.completed}/${watches.total}</span>
           </div>
           ${teacherName ? `<p class="meta">${esc(teacherName)}</p>` : ""}
           <ul class="course-stats">
@@ -755,22 +745,15 @@
             <li><span>Тесты</span><span class="value" data-tests="${course.id}">${esc(testCardText(course))}</span></li>
             <li><span>Домашка</span><span class="value">${esc(homework.main)}${homeworkExtra}</span></li>
           </ul>
-          <div class="bar" role="img" aria-label="Просмотрено ${watches.completed} из ${watches.total}">
-            <i style="width:${percent(watches.completed, watches.total)}%"></i>
-          </div>
         </button>`;
       }).join("");
       coursesEl.scrollTop = scroll;
     }
 
     function lessonCard(courseId, lesson, needTutor) {
-      const seen = watched(lesson);
       const work = workState(lesson, needTutor);
-      const edge = work ? work.kind : (seen ? "watched" : "unwatched");
-      const chips = [
-        `<span class="chip ${seen ? "watched" : "unwatched"}">${seen ? "Просмотрено" : "Не просмотрено"}</span>`,
-      ];
-      if (work) chips.push(`<span class="chip ${work.kind}">${esc(work.label)}</span>`);
+      const edge = work ? work.kind : "";
+      const chips = work ? [`<span class="chip ${work.kind}">${esc(work.label)}</span>`] : [];
       const ratio = testPercent(lesson.test);
       const testScore = lesson.test && ratio !== null
         ? `${lesson.test.completed ?? 0} из ${lesson.test.total ?? 0}`
