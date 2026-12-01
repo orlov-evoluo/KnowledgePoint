@@ -12,18 +12,14 @@
       --muted: #6d655c;
       --line: #e3dacd;
       --card: #fffcf7;
-      --watched: #1f7a4d;
-      --sent: #1d5c99;
       --fix: #a15c07;
-      --done: #0f6b62;
-      --self: #5b4b8a;
       --header-pad: 1.1rem;
       --header-row: 4.6rem;
     }
 
     html { scrollbar-gutter: stable; }
-
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
 
     body {
       margin: 0;
@@ -79,11 +75,10 @@
       white-space: nowrap;
     }
 
-    .tabs { display: flex; gap: 0.45rem; flex: 0 0 auto; flex-wrap: nowrap; align-items: center; }
+    .tabs, .period, .panel { display: flex; gap: 0.45rem; flex-wrap: wrap; align-items: center; }
+    .tabs { flex-wrap: nowrap; }
 
-    .panel { display: flex; gap: 0.45rem; flex-wrap: wrap; align-items: center; }
-
-    .nav, .pill {
+    .nav, .pill, .period button {
       min-height: 2.5rem;
       padding: 0.35rem 0.85rem;
       border: 1px solid var(--line);
@@ -98,20 +93,29 @@
       cursor: pointer;
     }
 
-    .nav.current, .pill[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+    .nav.current, .pill[aria-pressed="true"], .period button[aria-pressed="true"] {
+      background: var(--ink);
+      border-color: var(--ink);
+      color: var(--bg);
+    }
 
-    button.nav:disabled { opacity: 0.55; cursor: default; }
-
-    .note, .hint { color: var(--muted); margin: 1rem 0 0; }
-
-    .hint { margin-top: 0.7rem; font-size: 0.9rem; }
-
-    .save-row { margin-top: 0.85rem; }
-
-    .toolbar { margin-top: 0.9rem; }
-
+    .period { margin-top: 0.85rem; }
+    .period label { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--muted); font-size: 0.8rem; }
+    .period input {
+      min-height: 2.5rem;
+      padding: 0.3rem 0.55rem;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--card);
+      color: var(--ink);
+      font: inherit;
+    }
+    .period-note, .note, .hint { color: var(--muted); }
+    .period-note { font-size: 0.85rem; }
+    .note { margin: 1rem 0 0; }
+    .hint { margin: 0.7rem 0 0; font-size: 0.9rem; }
+    .toolbar { margin-top: 0.35rem; }
     .panel { margin-top: 0.55rem; }
-
     .label { color: var(--muted); font-size: 0.8rem; min-width: 5.2rem; }
 
     table {
@@ -129,44 +133,34 @@
       text-align: left;
       border-bottom: 1px solid var(--line);
       font-variant-numeric: tabular-nums;
-      white-space: nowrap;
+      vertical-align: top;
     }
 
     th { color: var(--muted); font-weight: 500; font-size: 0.85rem; }
-
     td.name { white-space: normal; min-width: 12rem; }
-
     tr:last-child td { border-bottom: 0; }
+    .need { color: var(--fix); font-weight: 600; }
+    .wrap { max-width: 100%; overflow-x: auto; }
 
-    .delta { margin-left: 0.35rem; color: var(--muted); font-size: 0.85rem; }
-    .delta.up { color: var(--watched); }
-    .delta.down { color: var(--fix); }
-
+    .save-row { display: flex; gap: 0.8rem; align-items: center; flex-wrap: wrap; margin-top: 0.85rem; }
+    button.nav:disabled { opacity: 0.55; cursor: default; }
     .charts {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
       gap: 0.8rem;
       margin-top: 1rem;
     }
-
     .chart {
       background: var(--card);
       border: 1px solid var(--line);
       border-radius: 1rem;
       padding: 0.8rem 0.9rem 0.7rem;
     }
-
     .chart h2 { margin: 0 0 0.3rem; font-size: 0.95rem; font-weight: 600; }
-
     svg { width: 100%; height: 7.5rem; display: block; }
-
     polyline { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
-
     .legend { display: flex; flex-wrap: wrap; gap: 0.45rem 0.8rem; margin: 0.35rem 0 0; color: var(--muted); font-size: 0.8rem; }
-
     .legend i { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 99px; margin-right: 0.3rem; }
-
-    .wrap { max-width: 100%; overflow-x: auto; }
   </style>
 </head>
 <body>
@@ -185,58 +179,36 @@
         </nav>
       </div>
     </header>
-    <div class="save-row">
-      <button type="button" class="nav" id="save" hidden>Сохранить сегодняшний снимок</button>
+    <div class="period" id="period" role="group" aria-label="Период">
+      <button type="button" data-kind="all">Всё время</button>
+      <button type="button" data-kind="week">Неделя</button>
+      <button type="button" data-kind="month">Месяц</button>
+      <button type="button" data-kind="day">День</button>
+      <button type="button" data-kind="range">Диапазон</button>
+      <label id="period-day-label" hidden>Дата <input id="period-day" type="date"></label>
+      <label id="period-from-label" hidden>С <input id="period-from" type="date"></label>
+      <label id="period-to-label" hidden>По <input id="period-to" type="date"></label>
+      <span class="period-note" id="period-note"></span>
+    </div>
+    <div class="save-row" id="snapshot-row" hidden>
+      <button type="button" class="nav" id="save">Сохранить сегодняшний снимок</button>
+      <span class="period-note" id="captured"></span>
     </div>
     <p class="note" id="note">Загрузка</p>
-    <p class="note" id="captured" hidden></p>
     <div class="toolbar" id="toolbar" hidden>
       <div class="panel" id="scopes"></div>
       <div class="panel" id="course-filter"><span class="label">Курсы</span><span id="course-pills"></span></div>
-      <div class="panel" id="metric-filter"><span class="label">Показатели</span><span id="metric-pills"></span></div>
-      <div class="panel" id="status-filter"><span class="label">Статусы</span><span id="status-pills"></span></div>
-      <div class="panel" id="view-filter">
-        <span class="label">Вид</span>
-        <button type="button" class="pill" data-toggle="chart">График</button>
-        <button type="button" class="pill" data-toggle="table">Таблица</button>
-      </div>
-      <p class="hint">Курсы и статусы без выбора показывают всё. Показатели и вид включаются по отдельности.</p>
+      <div class="panel" id="metric-filter" hidden><span class="label">Показатели</span><span id="metric-pills"></span></div>
+      <p class="hint" id="hint">Курсы без выбора показывают всё. Цифры кабинета за выбранный период.</p>
     </div>
     <div class="charts" id="charts"></div>
     <div class="wrap" id="table"></div>
   </div>
   <script>
     const PAGE = "Динамика";
-    const heading = document.querySelector("#name");
-    const note = document.querySelector("#note");
-
-    function setHeading(name) {
-      const text = name ? `${name} : ${PAGE}` : PAGE;
-      heading.textContent = text;
-      document.title = text;
-    }
-
-    async function paintHeading() {
-      if (!authorization()) {
-        setHeading("");
-        return;
-      }
-      try {
-        const response = await fetch("/api/profile", { headers: { Authorization: authorization() } });
-        const body = await response.json().catch(() => ({}));
-        if (!response.ok) return;
-        const client = body.client || {};
-        setHeading(`${client.firstName || ""} ${client.lastName || ""}`.trim());
-      } catch {
-        setHeading("");
-      }
-    }
-    const captured = document.querySelector("#captured");
-    const charts = document.querySelector("#charts");
-    const table = document.querySelector("#table");
-    const toolbar = document.querySelector("#toolbar");
-    const save = document.querySelector("#save");
+    const PERIOD_KEY = "knowledgepoint.period";
     const VIEW_KEY = "knowledgepoint.analytics.view";
+    const ZONE = "Europe/Moscow";
     const SCOPES = [
       ["summary", "Сводка"],
       ["courses", "Курсы"],
@@ -244,6 +216,11 @@
       ["homeworks", "Домашки"],
       ["revisions", "РНО"],
     ];
+    const WORK = {
+      accepted: "Выполнено",
+      fix_required: "На доработке",
+      rejected: "Не сделано",
+    };
     const METRICS = [
       ["tests", "Количество тестов", "#5b4b8a"],
       ["quality", "Качество", "#1d5c99"],
@@ -257,32 +234,117 @@
       ["fix_required", "На доработке", "#a15c07"],
       ["self", "Самопроверка", "#5b4b8a"],
     ];
-    const TEST_STATUS = [
-      ["done", "Сдан"],
-      ["todo", "Не сдан"],
-    ];
     const PALETTE = ["#1f7a4d", "#1d5c99", "#a15c07", "#0f6b62", "#5b4b8a", "#8a3a3a", "#3d6b4f", "#6d655c"];
 
-    let days = [];
-    let view = loadView();
+    const heading = document.querySelector("#name");
+    const note = document.querySelector("#note");
+    const toolbar = document.querySelector("#toolbar");
+    const table = document.querySelector("#table");
+    const charts = document.querySelector("#charts");
+    const snapshotRow = document.querySelector("#snapshot-row");
+    const save = document.querySelector("#save");
+    const captured = document.querySelector("#captured");
+    const hint = document.querySelector("#hint");
+    const periodEl = document.querySelector("#period");
+    const periodNote = document.querySelector("#period-note");
+    const periodDay = document.querySelector("#period-day");
+    const periodFrom = document.querySelector("#period-from");
+    const periodTo = document.querySelector("#period-to");
 
-    function loadView() {
-      const fallback = { scope: "summary", courses: [], metrics: ["tests", "quality", "accepted", "outstanding", "revisions"], statuses: [], chart: true, table: true };
+    let period = loadPeriod();
+    let view = loadView();
+    let courses = [];
+    let days = [];
+    let general = null;
+    let studentId = null;
+    let loadToken = 0;
+
+    function setHeading(name) {
+      const text = name ? `${name} : ${PAGE}` : PAGE;
+      heading.textContent = text;
+      document.title = text;
+    }
+
+    function moscowToday() {
+      const parts = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+      const value = Object.fromEntries(parts.filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
+      return `${value.year}-${value.month}-${value.day}`;
+    }
+
+    function mondayOf(iso) {
+      const [year, month, day] = iso.split("-").map(Number);
+      const date = new Date(Date.UTC(year, month - 1, day));
+      date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
+      return date.toISOString().slice(0, 10);
+    }
+
+    function validDay(value) {
+      return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+    }
+
+    function loadPeriod() {
+      const today = moscowToday();
+      const fallback = { kind: "all", day: today, from: mondayOf(today), to: today };
       try {
-        const stored = JSON.parse(localStorage.getItem(VIEW_KEY) || "null");
+        const stored = JSON.parse(localStorage.getItem(PERIOD_KEY) || "null");
         if (!stored || typeof stored !== "object") return fallback;
-        const scope = SCOPES.some(([id]) => id === stored.scope) ? stored.scope : fallback.scope;
         return {
-          scope,
-          courses: Array.isArray(stored.courses) ? stored.courses.map(Number).filter(Number.isFinite) : [],
-          metrics: storedMetrics(stored.metrics, fallback.metrics),
-          statuses: Array.isArray(stored.statuses) ? stored.statuses.map(String) : [],
-          chart: stored.chart !== false,
-          table: stored.table !== false,
+          kind: ["all", "week", "month", "day", "range"].includes(stored.kind) ? stored.kind : "all",
+          day: validDay(stored.day) ? stored.day : today,
+          from: validDay(stored.from) ? stored.from : mondayOf(today),
+          to: validDay(stored.to) ? stored.to : today,
         };
       } catch {
         return fallback;
       }
+    }
+
+    function savePeriod() {
+      localStorage.setItem(PERIOD_KEY, JSON.stringify(period));
+    }
+
+    function formatDay(iso) {
+      const [year, month, day] = iso.split("-");
+      return `${day}.${month}.${year}`;
+    }
+
+    function periodBounds() {
+      const today = moscowToday();
+      if (period.kind === "all") return null;
+      if (period.kind === "week") return { from: mondayOf(today), to: today };
+      if (period.kind === "month") return { from: `${today.slice(0, 8)}01`, to: today };
+      if (period.kind === "day") return { from: period.day, to: period.day };
+      if (period.from > period.to) return { error: "Начало периода позже конца" };
+      return { from: period.from, to: period.to };
+    }
+
+    function periodCaption() {
+      const bounds = periodBounds();
+      if (!bounds) return "Всё время";
+      if (bounds.error) return bounds.error;
+      if (bounds.from === bounds.to) return formatDay(bounds.from);
+      return `${formatDay(bounds.from)}–${formatDay(bounds.to)}`;
+    }
+
+    function journalPath(path) {
+      const bounds = periodBounds();
+      if (!bounds || bounds.error) return path;
+      return `${path}?startDate=${bounds.from}&endDate=${bounds.to}`;
+    }
+
+    function paintPeriod() {
+      periodEl.querySelectorAll("button").forEach((button) => {
+        button.setAttribute("aria-pressed", String(button.dataset.kind === period.kind));
+      });
+      periodDay.value = period.day;
+      periodFrom.value = period.from;
+      periodTo.value = period.to;
+      document.querySelector("#period-day-label").hidden = period.kind !== "day";
+      document.querySelector("#period-from-label").hidden = period.kind !== "range";
+      document.querySelector("#period-to-label").hidden = period.kind !== "range";
+      periodNote.textContent = periodCaption();
+      snapshotRow.hidden = period.kind !== "all" || !authorization();
+      if (period.kind !== "all") charts.innerHTML = "";
     }
 
     function storedMetrics(stored, fallback) {
@@ -295,12 +357,204 @@
       return known;
     }
 
+    function loadView() {
+      const fallback = { scope: "summary", courses: [], metrics: ["tests", "quality", "accepted", "outstanding", "revisions"] };
+      try {
+        const stored = JSON.parse(localStorage.getItem(VIEW_KEY) || "null");
+        if (!stored || typeof stored !== "object") return fallback;
+        return {
+          scope: SCOPES.some(([id]) => id === stored.scope) ? stored.scope : fallback.scope,
+          courses: Array.isArray(stored.courses) ? stored.courses.map(Number).filter(Number.isFinite) : [],
+          metrics: storedMetrics(stored.metrics, fallback.metrics),
+        };
+      } catch {
+        return fallback;
+      }
+    }
+
     function saveView() {
       localStorage.setItem(VIEW_KEY, JSON.stringify(view));
     }
 
     function esc(value) {
-      return String(value ?? "").replace(/[&<>"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[char]));
+      return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      })[char]);
+    }
+
+    function percent(done, total) {
+      if (!total) return 0;
+      return Math.max(0, Math.min(100, Math.round((done / total) * 100)));
+    }
+
+    function countLine(count, empty) {
+      if (!count || !count.total) return empty;
+      return `${count.completed}/${count.total}`;
+    }
+
+    function testingOnlyHomework(lesson) {
+      return /тестирован/i.test(lesson.name || "");
+    }
+
+    function courseHomework(course) {
+      if (course.needTutor === false) return { accepted: 0, total: 0 };
+      if (!course.detail) return course.homeworks || { accepted: 0, total: 0 };
+      const real = (course.detail.lessons || []).filter((lesson) => lesson.homework != null && !testingOnlyHomework(lesson));
+      return {
+        accepted: real.filter((lesson) => lesson.status === "accepted").length,
+        total: real.length,
+      };
+    }
+
+    function rnoRatio(course) {
+      const stats = course.detail?.course?.generalStats || [];
+      const item = stats.find((stat) => stat.type === "fixRequired");
+      const match = String(item?.total || "").match(/(\d+)\s+из\s+(\d+)/);
+      if (!match) return null;
+      return { done: Number(match[1]), total: Number(match[2]) };
+    }
+
+    function homeworkText(course) {
+      if (course.needTutor === false) return "самопроверка";
+      const homeworks = courseHomework(course);
+      if (!homeworks.total) return "нет";
+      return `${homeworks.accepted}/${homeworks.total} · ${percent(homeworks.accepted, homeworks.total)}%`;
+    }
+
+    function rnoText(course) {
+      if (!course.detail) return "…";
+      const rno = rnoRatio(course);
+      if (!rno || !rno.total) return "нет";
+      return `${rno.done}/${rno.total}`;
+    }
+
+    function testQuantity(test) {
+      if (!test || !test.total) return null;
+      return `${test.completed}/${test.total} · ${percent(test.completed, test.total)}%`;
+    }
+
+    function testCardText(course) {
+      const quantity = testQuantity(course.test);
+      if (!quantity) return "нет";
+      if (typeof course.testQuality !== "number") return quantity;
+      return `${quantity} · качество ${course.testQuality}%`;
+    }
+
+    function applyDetail(course, detail) {
+      const lessons = detail.lessons || [];
+      const webinars = lessons.filter((lesson) => lesson.webinar);
+      course.webinars = {
+        completed: webinars.filter((lesson) => lesson.isWatched).length,
+        total: webinars.length,
+      };
+      const testStat = (detail.course?.generalStats || []).find((item) => item.type === "test");
+      const match = testStat?.subTitle?.match(/(\d+)\s*%/);
+      course.testQuality = match ? Number(match[1]) : null;
+      course.detail = detail;
+    }
+
+    function visibleCourses() {
+      if (!view.courses.length) return courses;
+      return courses.filter((course) => view.courses.includes(course.id));
+    }
+
+    function summedHomework(list) {
+      const sum = { accepted: 0, total: 0, self: false, tutor: false };
+      list.forEach((course) => {
+        if (course.needTutor === false) {
+          sum.self = true;
+          return;
+        }
+        sum.tutor = true;
+        const homework = courseHomework(course);
+        sum.accepted += homework.accepted || 0;
+        sum.total += homework.total || 0;
+      });
+      return sum;
+    }
+
+    function summedRno(list) {
+      const sum = { done: 0, total: 0 };
+      list.forEach((course) => {
+        const rno = rnoRatio(course);
+        if (!rno || !rno.total) return;
+        sum.done += rno.done;
+        sum.total += rno.total;
+      });
+      return sum;
+    }
+
+    function summedTests(list) {
+      let completed = 0;
+      let total = 0;
+      let weight = 0;
+      let sum = 0;
+      let pending = false;
+      list.forEach((course) => {
+        const test = course.test;
+        if (!test || !test.total) return;
+        completed += test.completed || 0;
+        total += test.total || 0;
+        if (!course.detail) {
+          pending = true;
+          return;
+        }
+        if (typeof course.testQuality === "number" && test.completed) {
+          sum += course.testQuality * test.completed;
+          weight += test.completed;
+        }
+      });
+      return { completed, total, quality: pending || !weight ? null : Math.round(sum / weight), pending };
+    }
+
+    function summedWebinars(list) {
+      if (!view.courses.length && courses.length === list.length) return null;
+      const sum = { completed: 0, total: 0 };
+      list.forEach((course) => {
+        sum.completed += course.webinars?.completed || 0;
+        sum.total += course.webinars?.total || 0;
+      });
+      return sum;
+    }
+
+    function tableHtml(headers, rows) {
+      const head = headers.map((header) => `<th>${esc(header)}</th>`).join("");
+      const body = rows.map((row) => `<tr>${row.map((cell, index) => `<td${index === 0 ? ' class="name"' : ""}>${cell}</td>`).join("")}</tr>`).join("");
+      return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+    }
+
+    function summaryRows(list, general) {
+      const tests = summedTests(list);
+      const homework = summedHomework(list);
+      const rno = summedRno(list);
+      const webinars = summedWebinars(list) || general?.webinars;
+      const quality = tests.pending ? "…" : (typeof tests.quality === "number" ? `${tests.quality}%` : "нет");
+      const submitted = !homework.tutor && homework.self
+        ? "самопроверка"
+        : (homework.total ? `${homework.accepted}/${homework.total} · ${percent(homework.accepted, homework.total)}%` : "нет");
+      return [
+        ["Вебинары", esc(countLine(webinars, "нет"))],
+        ["Количество тестов", esc(tests.total ? `${tests.completed}/${tests.total} · ${percent(tests.completed, tests.total)}%` : "нет")],
+        ["Качество тестов", esc(quality)],
+        ["Сдано", esc(submitted)],
+        ["РНО", esc(rno.total ? `${rno.done}/${rno.total}` : "нет")],
+      ];
+    }
+
+    function lessonResult(lesson) {
+      const test = lesson.test;
+      if (!test) return "Не сдан";
+      const taken = test.isSuccess === true || test.score != null || typeof test.successRation === "number";
+      if (!taken) return "Не сдан";
+      const ratio = typeof test.successRation === "number"
+        ? test.successRation
+        : (test.total ? percent(test.completed, test.total) : null);
+      const score = test.total ? `${test.completed ?? 0} из ${test.total}` : "";
+      return esc([score, ratio == null ? "" : `${ratio}%`].filter(Boolean).join(" · ") || "Сдан");
     }
 
     function ratio(done, total) {
@@ -308,77 +562,18 @@
       return (done / total) * 100;
     }
 
-    function formatFixed(value, digits) {
-      return value.toFixed(digits).replace(".", ",");
-    }
-
-    function formatPercent(value) {
-      return `${formatFixed(value, 2)}%`;
-    }
-
-    function changed(current, previous, digits) {
-      if (typeof current !== "number" || typeof previous !== "number") return null;
-      if (digits == null) {
-        return current === previous ? null : current - previous;
-      }
-      const scale = 10 ** digits;
-      const rounded = Math.round((current - previous) * scale) / scale;
-      return rounded === 0 ? null : rounded;
-    }
-
-    function signed(value, digits) {
-      const body = digits == null ? String(value) : formatFixed(value, digits);
-      return value > 0 ? `+${body}` : body;
-    }
-
-    function deltaSpan(change, badUp, digits, suffix) {
-      if (change == null) return "";
-      const good = badUp ? change < 0 : change > 0;
-      return `<span class="delta ${good ? "up" : "down"}">${esc(signed(change, digits))}${suffix || ""}</span>`;
-    }
-
-    function toggle(list, value) {
-      const index = list.indexOf(value);
-      if (index >= 0) list.splice(index, 1);
-      else list.push(value);
-    }
-
-    function courseCatalog() {
-      const names = new Map();
-      days.forEach((day) => (day.breakdown?.courses || []).forEach((course) => names.set(course.id, course.name)));
-      return [...names.entries()]
-        .map(([id, name]) => ({ id, name }))
-        .sort((a, b) => a.name.localeCompare(b.name, "ru"));
-    }
-
     function courseAllowed(id) {
       return !view.courses.length || view.courses.includes(id);
-    }
-
-    function courseName(id) {
-      return courseCatalog().find((course) => course.id === id)?.name || "Курс";
     }
 
     function metricOn(id) {
       return view.metrics.includes(id);
     }
 
-    function statusChoices() {
-      if (view.scope === "homeworks") return HOMEWORK_STATUS;
-      if (view.scope === "tests") return TEST_STATUS;
-      return [];
-    }
-
     function metricChoices() {
       if (view.scope === "tests") return METRICS.filter(([id]) => id === "tests" || id === "quality");
       if (view.scope === "summary" || view.scope === "courses") return METRICS;
       return [];
-    }
-
-    function statusAllowed(value) {
-      const choices = statusChoices().map(([id]) => id);
-      const selected = view.statuses.filter((id) => choices.includes(id));
-      return !selected.length || selected.includes(value);
     }
 
     function summaryOf(day) {
@@ -395,8 +590,8 @@
           selfOnly: false,
         };
       }
-      const courses = (day.breakdown.courses || []).filter((course) => courseAllowed(course.id));
-      if (view.courses.length && !courses.length) return null;
+      const listed = (day.breakdown.courses || []).filter((course) => courseAllowed(course.id));
+      if (view.courses.length && !listed.length) return null;
       if (!view.courses.length && day.breakdown.summary) {
         const summary = day.breakdown.summary;
         return {
@@ -421,7 +616,7 @@
       let pending = false;
       let tutor = false;
       let self = false;
-      courses.forEach((course) => {
+      listed.forEach((course) => {
         testsCompleted += course.testsCompleted || 0;
         testsTotal += course.testsTotal || 0;
         if ((course.testsTotal || 0) > 0 && typeof course.testQuality !== "number") pending = true;
@@ -454,63 +649,9 @@
     function metricValue(summary, id) {
       if (id === "tests") return ratio(summary.testsCompleted, summary.testsTotal);
       if (id === "quality") return summary.testQuality;
-      if (id === "accepted") {
-        if (summary.accepted == null) return null;
-        return ratio(summary.accepted, summary.homeworksTotal);
-      }
-      if (id === "outstanding") {
-        if (summary.outstanding == null) return null;
-        return summary.outstanding;
-      }
+      if (id === "accepted") return summary.accepted == null ? null : ratio(summary.accepted, summary.homeworksTotal);
+      if (id === "outstanding") return summary.outstanding;
       return summary.revisions;
-    }
-
-    function metricText(summary, id) {
-      if (id === "tests") {
-        return `${summary.testsCompleted}/${summary.testsTotal} · ${formatPercent(ratio(summary.testsCompleted, summary.testsTotal))}`;
-      }
-      if (id === "quality") return summary.testQuality == null ? "—" : formatPercent(summary.testQuality);
-      if (id === "accepted") {
-        if (summary.selfOnly || summary.accepted == null) return "самопроверка";
-        return `${summary.accepted}/${summary.homeworksTotal} · ${formatPercent(ratio(summary.accepted, summary.homeworksTotal))}`;
-      }
-      if (id === "outstanding") {
-        if (summary.selfOnly || summary.outstanding == null) return "самопроверка";
-        return String(summary.outstanding);
-      }
-      return String(summary.revisions);
-    }
-
-    function summaryCell(current, previous, id) {
-      const text = esc(metricText(current, id));
-      if (!previous) return text;
-      if (id === "tests") {
-        return text + deltaSpan(
-          changed(ratio(current.testsCompleted, current.testsTotal), ratio(previous.testsCompleted, previous.testsTotal), 2),
-          false,
-          2,
-          " п.п."
-        );
-      }
-      if (id === "quality") {
-        return text + deltaSpan(changed(current.testQuality, previous.testQuality, 2), false, 2, " п.п.");
-      }
-      if (id === "accepted") {
-        if (current.accepted == null || previous.accepted == null) return text;
-        return text
-          + deltaSpan(changed(current.accepted, previous.accepted, null), false, null, "")
-          + deltaSpan(
-            changed(ratio(current.accepted, current.homeworksTotal), ratio(previous.accepted, previous.homeworksTotal), 2),
-            false,
-            2,
-            " п.п."
-          );
-      }
-      if (id === "outstanding") {
-        if (current.outstanding == null || previous.outstanding == null) return text;
-        return text + deltaSpan(changed(current.outstanding, previous.outstanding, null), true, null, "");
-      }
-      return text + deltaSpan(changed(current.revisions, previous.revisions, null), true, null, "");
     }
 
     function chart(title, lines) {
@@ -547,169 +688,57 @@
       return `<section class="chart"><h2>${esc(title)}</h2><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(title)}">${paths}</svg>${legend}</section>`;
     }
 
-    function tableHtml(headers, rows) {
-      const head = headers.map((item) => `<th>${esc(item)}</th>`).join("");
-      const body = rows.map((row) => `<tr>${row.map((cell, index) => `<td${index < 2 ? ' class="name"' : ""}>${cell}</td>`).join("")}</tr>`).join("");
-      return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+    function snapshotCourses() {
+      const names = new Map();
+      days.forEach((day) => (day.breakdown?.courses || []).forEach((course) => names.set(course.id, course.name)));
+      return [...names.entries()]
+        .map(([id, name]) => ({ id, name }))
+        .filter((course) => courseAllowed(course.id))
+        .sort((a, b) => a.name.localeCompare(b.name, "ru"));
     }
 
-    function collect(kind) {
-      const map = new Map();
-      days.forEach((day) => {
-        (day.breakdown?.[kind] || []).forEach((item) => {
-          if (!courseAllowed(item.courseId)) return;
-          const key = `${item.courseId}:${item.lessonId}`;
-          if (!map.has(key)) {
-            map.set(key, { courseId: item.courseId, lessonId: item.lessonId, name: item.name, courseName: courseName(item.courseId), byDay: {} });
-          }
-          map.get(key).byDay[day.day] = item;
-        });
-      });
-      return [...map.values()].sort((a, b) => a.courseName.localeCompare(b.courseName, "ru") || a.name.localeCompare(b.name, "ru"));
-    }
-
-    function latest(item, read) {
-      let found = null;
-      days.forEach((day) => {
-        if (item.byDay[day.day]) found = read(item.byDay[day.day]);
-      });
-      return found;
-    }
-
-    function detailed(day) {
-      return Boolean(day.breakdown);
-    }
-
-    function paintControls() {
-      document.querySelector("#scopes").innerHTML = SCOPES.map(([id, label]) =>
-        `<button type="button" class="pill" data-scope="${id}" aria-pressed="${view.scope === id}">${label}</button>`
-      ).join("");
-      const courses = courseCatalog();
-      document.querySelector("#course-pills").innerHTML = courses.length
-        ? courses.map((course) => `<button type="button" class="pill" data-course="${course.id}" aria-pressed="${view.courses.includes(course.id)}">${esc(course.name)}</button>`).join("")
-        : `<span class="hint">Разбивки по курсам в снимках пока нет.</span>`;
-      const metrics = metricChoices();
-      document.querySelector("#metric-filter").hidden = !metrics.length;
-      document.querySelector("#metric-pills").innerHTML = metrics.map(([id, label]) =>
-        `<button type="button" class="pill" data-metric="${id}" aria-pressed="${metricOn(id)}">${label}</button>`
-      ).join("");
-      const statuses = statusChoices();
-      document.querySelector("#status-filter").hidden = !statuses.length;
-      document.querySelector("#status-pills").innerHTML = statuses.map(([id, label]) =>
-        `<button type="button" class="pill" data-status="${id}" aria-pressed="${view.statuses.includes(id)}">${label}</button>`
-      ).join("");
-      toolbar.querySelectorAll("[data-toggle]").forEach((button) => {
-        button.setAttribute("aria-pressed", String(Boolean(view[button.dataset.toggle])));
-      });
-    }
-
-    function summaryView() {
-      const points = days.map(summaryOf);
-      const enabled = METRICS.filter(([id]) => metricOn(id));
-      const drawn = view.chart
-        ? enabled.map(([id, label, color]) => chart(label, [{ label, color, values: points.map((item) => item ? metricValue(item, id) : null) }])).join("")
-        : "";
-      const headers = ["День", ...enabled.map(([, label]) => label)];
-      const rows = days.map((day, index) => {
-        const current = points[index];
-        if (!current) return null;
-        const previous = index ? points[index - 1] : null;
-        return [
-          dayLabel(day),
-          ...enabled.map(([id]) => summaryCell(current, previous, id)),
-        ];
-      }).filter(Boolean);
-      return { drawn, headers, rows };
-    }
-
-    function courseView() {
-      const courses = courseCatalog().filter((course) => courseAllowed(course.id));
-      const enabled = METRICS.filter(([id]) => metricOn(id));
-      let drawn = "";
-      if (view.chart && courses.length > 8) {
-        drawn = `<p class="note">Выберите до 8 курсов, чтобы построить график.</p>`;
-      } else if (view.chart) {
-        drawn = enabled.map(([id, label]) => chart(label, courses.map((course, index) => ({
-          label: course.name,
-          color: PALETTE[index % PALETTE.length],
-          values: days.map((day) => {
-            const found = (day.breakdown?.courses || []).find((item) => item.id === course.id);
-            if (!found) return null;
-            if (id === "tests") return found.testsTotal ? ratio(found.testsCompleted || 0, found.testsTotal) : null;
-            if (id === "quality") return typeof found.testQuality === "number" ? found.testQuality : null;
-            if (id === "accepted") {
-              if (found.needTutor === false || !found.homeworksTotal) return null;
-              return ratio(found.homeworksAccepted || 0, found.homeworksTotal);
-            }
-            if (id === "outstanding") {
-              if (found.needTutor === false) return null;
-              return Math.max(0, (found.homeworksTotal || 0) - (found.homeworksAccepted || 0) - (found.fixRequired || 0));
-            }
-            return found.needTutor === false ? 0 : (found.fixRequired || 0);
-          }),
-        })))).join("");
-      }
-      const headers = ["Курс", "Показатель", ...days.map((day) => day.day)];
-      const rows = courses.flatMap((course) => enabled.map(([id, label]) => [
-        esc(course.name),
-        esc(label),
-        ...days.map((day, index) => {
-          const found = (day.breakdown?.courses || []).find((item) => item.id === course.id);
-          const earlier = index ? (days[index - 1].breakdown?.courses || []).find((item) => item.id === course.id) : null;
-          return courseCell(found, earlier, id);
-        }),
-      ]));
-      return { drawn, headers, rows };
-    }
-
-    function courseCell(found, earlier, id) {
-      if (!found) return "—";
-      if (id === "tests") {
-        const completed = found.testsCompleted || 0;
-        const total = found.testsTotal || 0;
-        const previous = earlier ? ratio(earlier.testsCompleted || 0, earlier.testsTotal || 0) : null;
-        return `${completed}/${total} · ${esc(formatPercent(ratio(completed, total)))}${deltaSpan(changed(ratio(completed, total), previous, 2), false, 2, " п.п.")}`;
-      }
-      if (id === "quality") {
-        if (typeof found.testQuality !== "number") return "—";
-        const previous = earlier && typeof earlier.testQuality === "number" ? earlier.testQuality : null;
-        return `${esc(formatPercent(found.testQuality))}${deltaSpan(changed(found.testQuality, previous, 2), false, 2, " п.п.")}`;
-      }
+    function coursePoint(found, id) {
+      if (!found) return null;
+      if (id === "tests") return found.testsTotal ? ratio(found.testsCompleted || 0, found.testsTotal) : null;
+      if (id === "quality") return typeof found.testQuality === "number" ? found.testQuality : null;
       if (id === "accepted") {
-        if (found.needTutor === false) return "самопроверка";
-        const accepted = found.homeworksAccepted || 0;
-        const total = found.homeworksTotal || 0;
-        const previousCount = earlier && earlier.needTutor !== false ? (earlier.homeworksAccepted || 0) : null;
-        const previousRatio = earlier && earlier.needTutor !== false ? ratio(earlier.homeworksAccepted || 0, earlier.homeworksTotal || 0) : null;
-        return `${accepted}/${total} · ${esc(formatPercent(ratio(accepted, total)))}${deltaSpan(changed(accepted, previousCount, null), false, null, "")}${deltaSpan(changed(ratio(accepted, total), previousRatio, 2), false, 2, " п.п.")}`;
+        if (found.needTutor === false || !found.homeworksTotal) return null;
+        return ratio(found.homeworksAccepted || 0, found.homeworksTotal);
       }
       if (id === "outstanding") {
-        if (found.needTutor === false) return "самопроверка";
-        const outstanding = Math.max(0, (found.homeworksTotal || 0) - (found.homeworksAccepted || 0) - (found.fixRequired || 0));
-        const earlierOutstanding = earlier && earlier.needTutor !== false
-          ? Math.max(0, (earlier.homeworksTotal || 0) - (earlier.homeworksAccepted || 0) - (earlier.fixRequired || 0))
-          : null;
-        return `${outstanding}${deltaSpan(changed(outstanding, earlierOutstanding, null), true, null, "")}`;
+        if (found.needTutor === false) return null;
+        return Math.max(0, (found.homeworksTotal || 0) - (found.homeworksAccepted || 0) - (found.fixRequired || 0));
       }
-      return String(found.needTutor === false ? 0 : (found.fixRequired || 0));
+      return found.needTutor === false ? 0 : (found.fixRequired || 0);
     }
 
-    function testView() {
-      const items = collect("tests").filter((item) => statusAllowed(latest(item, (entry) => entry.done ? "done" : "todo")));
+    function summaryCharts() {
+      const points = days.map(summaryOf);
+      return METRICS.filter(([id]) => metricOn(id))
+        .map(([id, label, color]) => chart(label, [{ label, color, values: points.map((item) => item ? metricValue(item, id) : null) }]))
+        .join("");
+    }
+
+    function courseCharts() {
+      const listed = snapshotCourses();
+      if (listed.length > 8) return `<p class="note">Выберите до 8 курсов, чтобы построить график.</p>`;
+      return METRICS.filter(([id]) => metricOn(id)).map(([id, label]) => chart(label, listed.map((course, index) => ({
+        label: course.name,
+        color: PALETTE[index % PALETTE.length],
+        values: days.map((day) => coursePoint((day.breakdown?.courses || []).find((item) => item.id === course.id), id)),
+      })))).join("");
+    }
+
+    function testCharts() {
       const drawn = [];
-      if (view.chart && metricOn("tests")) {
+      if (metricOn("tests")) {
         drawn.push(chart("Тесты", [{
-          label: view.statuses.length === 1 && view.statuses[0] === "todo" ? "Не сданы" : "Сданы",
+          label: "Сданы",
           color: "#5b4b8a",
-          values: days.map((day) => (day.breakdown?.tests || []).filter((item) => {
-            if (!courseAllowed(item.courseId)) return false;
-            const state = item.done ? "done" : "todo";
-            if (!view.statuses.length) return Boolean(item.done);
-            return statusAllowed(state);
-          }).length),
+          values: days.map((day) => (day.breakdown?.tests || []).filter((item) => courseAllowed(item.courseId) && item.done).length),
         }]));
       }
-      if (view.chart && metricOn("quality") && statusAllowed("done")) {
+      if (metricOn("quality")) {
         drawn.push(chart("Качество", [{
           label: "Среднее сданных",
           color: "#1d5c99",
@@ -720,147 +749,140 @@
           }),
         }]));
       }
-      const headers = ["Курс", "Тест", ...days.map((day) => day.day)];
-      const rows = items.map((item) => [
-        esc(item.courseName),
-        esc(item.name),
-        ...days.map((day, index) => {
-          const entry = item.byDay[day.day];
-          if (!entry) return "—";
-          if (!entry.done) return "не сдан";
-          if (typeof entry.quality !== "number") return "сдан";
-          const previousDay = index ? days[index - 1] : null;
-          const previous = previousDay ? item.byDay[previousDay.day] : null;
-          const previousQuality = previous && typeof previous.quality === "number" ? previous.quality : null;
-          return `${esc(formatPercent(entry.quality))}${deltaSpan(changed(entry.quality, previousQuality, 2), false, 2, " п.п.")}`;
-        }),
-      ]);
-      return { drawn: drawn.join(""), headers, rows };
+      return drawn.join("");
     }
 
-    function homeworkView() {
-      const items = collect("homeworks").filter((item) => statusAllowed(latest(item, (entry) => entry.status)));
-      const statuses = HOMEWORK_STATUS.filter(([id]) => statusAllowed(id));
-      const drawn = view.chart
-        ? chart("Домашки", statuses.map(([id, label, color]) => ({
-          label,
-          color,
-          values: days.map((day) => (day.breakdown?.homeworks || []).filter((item) => courseAllowed(item.courseId) && item.status === id).length),
-        })))
-        : "";
-      const headers = ["Курс", "Домашка", ...days.map((day) => day.day)];
-      const labels = Object.fromEntries(HOMEWORK_STATUS);
-      const rows = items.map((item) => [
-        esc(item.courseName),
-        esc(item.name),
-        ...days.map((day) => {
-          const entry = item.byDay[day.day];
-          return entry ? esc(labels[entry.status] || "—") : "—";
-        }),
-      ]);
-      return { drawn, headers, rows };
+    function homeworkCharts() {
+      return chart("Домашки", HOMEWORK_STATUS.map(([id, label, color]) => ({
+        label,
+        color,
+        values: days.map((day) => (day.breakdown?.homeworks || []).filter((item) => courseAllowed(item.courseId) && item.status === id).length),
+      })));
     }
 
-    function revisionView() {
-      const items = collect("revisions");
-      const drawn = view.chart
-        ? chart("РНО", [{
-          label: "На доработке",
-          color: "#a15c07",
-          values: days.map((day) => (day.breakdown?.revisions || []).filter((item) => courseAllowed(item.courseId)).length),
-        }])
-        : "";
-      const headers = ["Курс", "РНО", ...days.map((day) => day.day)];
-      const rows = items.map((item) => [
-        esc(item.courseName),
-        esc(item.name),
-        ...days.map((day) => item.byDay[day.day] ? "РНО" : "—"),
-      ]);
-      return { drawn, headers, rows };
+    function revisionCharts() {
+      return chart("РНО", [{
+        label: "На доработке",
+        color: "#a15c07",
+        values: days.map((day) => (day.breakdown?.revisions || []).filter((item) => courseAllowed(item.courseId)).length),
+      }]);
     }
 
-    function dayLabel(day) {
-      if (!day.capturedAt) return esc(day.day);
-      const date = new Date(day.capturedAt);
-      if (Number.isNaN(date.getTime())) return esc(day.day);
-      const formatted = new Intl.DateTimeFormat("ru-RU", {
-        timeZone: "Europe/Moscow",
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      }).format(date);
-      return `${esc(formatted)} мск`;
+    function chartsHtml() {
+      if (view.scope === "courses") return courseCharts();
+      if (view.scope === "tests") return testCharts();
+      if (view.scope === "homeworks") return homeworkCharts();
+      if (view.scope === "revisions") return revisionCharts();
+      return summaryCharts();
     }
 
     function showCaptured() {
       const stamps = days.map((day) => day.capturedAt).filter(Boolean).sort();
       const iso = stamps[stamps.length - 1];
       if (!iso) {
-        captured.hidden = true;
         captured.textContent = "";
         return;
       }
       const formatted = new Intl.DateTimeFormat("ru-RU", {
-        timeZone: "Europe/Moscow",
+        timeZone: ZONE,
         day: "numeric",
         month: "long",
         year: "numeric",
         hour: "2-digit",
         minute: "2-digit",
       }).format(new Date(iso));
-      captured.hidden = false;
       captured.textContent = `Последний снимок: ${formatted} мск`;
     }
 
-    function paint() {
-      paintControls();
+    function paintCharts() {
+      if (period.kind !== "all") {
+        charts.innerHTML = "";
+        snapshotRow.hidden = true;
+        return;
+      }
+      snapshotRow.hidden = !authorization();
       showCaptured();
       if (!days.length) {
-        toolbar.hidden = true;
-        charts.innerHTML = "";
-        table.innerHTML = "";
+        charts.innerHTML = `<p class="note">Снимков ещё нет. Нажмите «Сохранить сегодняшний снимок», чтобы график начал копиться.</p>`;
         return;
       }
-      toolbar.hidden = false;
-      const needsDetail = view.scope !== "summary";
-      if (needsDetail && !days.some(detailed)) {
-        charts.innerHTML = "";
-        table.innerHTML = "";
-        note.textContent = "В сохранённых снимках ещё нет курсов, тестов, домашек и РНО. Нажмите «Сохранить сегодняшний снимок» ещё раз.";
+      if (view.scope !== "summary" && !days.some((day) => day.breakdown)) {
+        charts.innerHTML = `<p class="note">В сохранённых снимках ещё нет курсов, тестов, домашек и РНО. Нажмите «Сохранить сегодняшний снимок» ещё раз.</p>`;
         return;
       }
-      note.textContent = "Снимок активного журнала за сегодняшний день по Москве. Повторное сохранение обновляет этот день.";
-      const result = view.scope === "courses" ? courseView()
-        : view.scope === "tests" ? testView()
-        : view.scope === "homeworks" ? homeworkView()
-        : view.scope === "revisions" ? revisionView()
-        : summaryView();
-      if (!view.chart && !view.table) {
-        charts.innerHTML = `<p class="note">Включите график или таблицу в настройке вида.</p>`;
-        table.innerHTML = "";
+      const choices = metricChoices();
+      if (choices.length && !choices.some(([id]) => metricOn(id))) {
+        charts.innerHTML = `<p class="note">Выберите показатель, чтобы построить график.</p>`;
         return;
       }
-      charts.innerHTML = view.chart ? result.drawn : "";
-      table.innerHTML = view.table && result.rows.length ? tableHtml(result.headers, result.rows) : "";
-      if (view.table && !result.rows.length) {
-        table.innerHTML = `<p class="note">Нет данных для выбранного фильтра.</p>`;
-      }
+      charts.innerHTML = chartsHtml() || `<p class="note">Недостаточно точек, чтобы построить график.</p>`;
     }
 
-    toolbar.addEventListener("click", (event) => {
-      const button = event.target.closest("button");
-      if (!button) return;
-      if (button.dataset.scope) view.scope = button.dataset.scope;
-      else if (button.dataset.course) toggle(view.courses, Number(button.dataset.course));
-      else if (button.dataset.metric) toggle(view.metrics, button.dataset.metric);
-      else if (button.dataset.status) toggle(view.statuses, button.dataset.status);
-      else if (button.dataset.toggle) view[button.dataset.toggle] = !view[button.dataset.toggle];
-      else return;
-      saveView();
-      paint();
-    });
+    function paintControls() {
+      document.querySelector("#scopes").innerHTML = SCOPES.map(([id, label]) =>
+        `<button type="button" class="pill" data-scope="${id}" aria-pressed="${view.scope === id}">${label}</button>`
+      ).join("");
+      const pills = courses
+        .slice()
+        .sort((a, b) => a.courseName.localeCompare(b.courseName, "ru"))
+        .map((course) => `<button type="button" class="pill" data-course="${course.id}" aria-pressed="${view.courses.includes(course.id)}">${esc(course.courseName)}</button>`);
+      document.querySelector("#course-pills").innerHTML = pills.join("");
+      const metrics = period.kind === "all" ? metricChoices() : [];
+      document.querySelector("#metric-filter").hidden = !metrics.length;
+      document.querySelector("#metric-pills").innerHTML = metrics.map(([id, label]) =>
+        `<button type="button" class="pill" data-metric="${id}" aria-pressed="${metricOn(id)}">${label}</button>`
+      ).join("");
+      hint.textContent = period.kind === "all"
+        ? "Курсы без выбора показывают всё. Таблица — цифры кабинета за всё время, графики — по сохранённым снимкам."
+        : "Курсы без выбора показывают всё. Цифры кабинета за выбранный период.";
+    }
+
+    function paintTable(general) {
+      const list = visibleCourses();
+      if (!list.length) {
+        table.innerHTML = `<p class="note">Нет курсов для выбранного фильтра.</p>`;
+        return;
+      }
+      if (view.scope === "summary") {
+        table.innerHTML = tableHtml(["Показатель", "Значение"], summaryRows(list, general));
+        return;
+      }
+      if (view.scope === "courses") {
+        const rows = list.map((course) => [
+          esc(course.courseName),
+          esc(countLine(course.webinars, "нет")),
+          esc(testCardText(course)),
+          esc(homeworkText(course)),
+          `<span class="${rnoRatio(course) && rnoRatio(course).done < rnoRatio(course).total ? "need" : ""}">${esc(rnoText(course))}</span>`,
+        ]);
+        table.innerHTML = tableHtml(["Курс", "Вебинары", "Тесты", "Домашка", "РНО"], rows);
+        return;
+      }
+      if (view.scope === "tests") {
+        const rows = list.flatMap((course) => (course.detail?.lessons || [])
+          .filter((lesson) => lesson.test || lesson.testKey)
+          .map((lesson) => [esc(course.courseName), esc(lesson.name), lessonResult(lesson)]));
+        table.innerHTML = rows.length ? tableHtml(["Курс", "Тест", "Результат"], rows) : `<p class="note">Тестов за этот период нет.</p>`;
+        return;
+      }
+      if (view.scope === "homeworks") {
+        const rows = list.flatMap((course) => {
+          if (course.needTutor === false) return [[esc(course.courseName), "Самопроверка", "самопроверка"]];
+          return (course.detail?.lessons || [])
+            .filter((lesson) => lesson.homework != null && !testingOnlyHomework(lesson))
+            .map((lesson) => [esc(course.courseName), esc(lesson.name), esc(WORK[lesson.status] || "—")]);
+        });
+        table.innerHTML = rows.length ? tableHtml(["Курс", "Домашка", "Статус"], rows) : `<p class="note">Домашек за этот период нет.</p>`;
+        return;
+      }
+      const rows = list.flatMap((course) => {
+        const ratio = rnoText(course);
+        const open = (course.detail?.lessons || []).filter((lesson) => lesson.status === "fix_required" && lesson.homework != null && !testingOnlyHomework(lesson));
+        if (!open.length) return [[esc(course.courseName), esc(ratio), "—"]];
+        return open.map((lesson) => [esc(course.courseName), esc(ratio), esc(lesson.name)]);
+      });
+      table.innerHTML = tableHtml(["Курс", "РНО", "На доработке"], rows);
+    }
 
     function authorization() {
       const token = (localStorage.getItem("knowledgepoint.token") || "").trim();
@@ -868,27 +890,128 @@
       return token.toLowerCase().startsWith("bearer ") ? token : `Bearer ${token}`;
     }
 
-    async function readBody(response) {
+    async function api(path) {
+      const response = await fetch("/api" + path, { headers: { Authorization: authorization() } });
       const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(body.error || "Не удалось загрузить статистику");
+      if (response.status === 401) throw new Error("Кабинет отклонил токен");
+      if (!response.ok) throw new Error(body.error || "Не удалось загрузить данные");
       return body;
     }
 
-    async function load() {
-      const response = await fetch("/api/stats/days", { headers: { Authorization: authorization() } });
-      days = await readBody(response);
-      if (!days.length) {
-        note.textContent = "Снимков ещё нет. Нажмите «Сохранить сегодняшний снимок», чтобы записать курсы, тесты, домашки и РНО за сегодня.";
-      }
-      paint();
+    async function loadCabinet(token) {
+      const profile = await api("/profile");
+      if (token !== loadToken) return;
+      studentId = profile.client.id;
+      setHeading(`${profile.client.firstName || ""} ${profile.client.lastName || ""}`.trim());
+      const journal = await api(journalPath(`/journal/${studentId}/active`));
+      if (token !== loadToken) return;
+      general = journal.general;
+      const rich = new Map((journal.stats?.courses || []).map((course) => [course.id, course]));
+      courses = [...(journal.courses || [])].map((course) => {
+        const full = rich.get(course.id);
+        return { ...course, test: full?.test ?? course.test ?? null };
+      }).sort((a, b) => a.courseName.localeCompare(b.courseName, "ru"));
+      await Promise.all(courses.map(async (course) => {
+        const detail = await api(journalPath(`/journal/${studentId}/detail/${course.id}`));
+        if (token !== loadToken) return;
+        applyDetail(course, detail);
+      }));
+      if (token !== loadToken) return;
+      note.textContent = `Кабинет за период: ${periodCaption()}. Активные курсы.`;
+      toolbar.hidden = false;
+      paintControls();
+      paintTable(general);
     }
+
+    async function loadDays(token) {
+      const response = await fetch("/api/stats/days", { headers: { Authorization: authorization() } });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || "Не удалось загрузить снимки");
+      if (token !== loadToken) return;
+      days = Array.isArray(body) ? body : [];
+      if (toolbar.hidden) {
+        toolbar.hidden = false;
+        paintControls();
+      }
+      paintCharts();
+    }
+
+    async function load() {
+      const token = ++loadToken;
+      const bounds = periodBounds();
+      toolbar.hidden = true;
+      table.innerHTML = "";
+      if (period.kind !== "all") {
+        charts.innerHTML = "";
+        days = [];
+        captured.textContent = "";
+      }
+      if (bounds && bounds.error) {
+        note.textContent = bounds.error;
+        snapshotRow.hidden = true;
+        return;
+      }
+      note.textContent = "Загрузка";
+      const jobs = [loadCabinet(token)];
+      if (period.kind === "all") jobs.push(loadDays(token));
+      const results = await Promise.allSettled(jobs);
+      if (token !== loadToken) return;
+      if (results[0].status === "rejected") note.textContent = results[0].reason.message;
+      if (results[1] && results[1].status === "rejected") {
+        charts.innerHTML = `<p class="note">${esc(results[1].reason.message)}</p>`;
+      }
+    }
+
+    periodEl.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-kind]");
+      if (!button || button.dataset.kind === period.kind) return;
+      period.kind = button.dataset.kind;
+      savePeriod();
+      paintPeriod();
+      if (authorization()) load().catch((error) => { note.textContent = error.message; });
+    });
+
+    periodEl.addEventListener("change", (event) => {
+      const input = event.target;
+      if (input === periodDay && validDay(input.value)) period.day = input.value;
+      if (input === periodFrom && validDay(input.value)) period.from = input.value;
+      if (input === periodTo && validDay(input.value)) period.to = input.value;
+      savePeriod();
+      paintPeriod();
+      if (!authorization() || (period.kind !== "day" && period.kind !== "range")) return;
+      load().catch((error) => { note.textContent = error.message; });
+    });
+
+    toolbar.addEventListener("click", (event) => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      if (button.dataset.scope) view.scope = button.dataset.scope;
+      else if (button.dataset.course) {
+        const id = Number(button.dataset.course);
+        const index = view.courses.indexOf(id);
+        if (index >= 0) view.courses.splice(index, 1);
+        else view.courses.push(id);
+      } else if (button.dataset.metric) {
+        const index = view.metrics.indexOf(button.dataset.metric);
+        if (index >= 0) view.metrics.splice(index, 1);
+        else view.metrics.push(button.dataset.metric);
+      } else return;
+      saveView();
+      paintControls();
+      if (button.dataset.metric) paintCharts();
+      else {
+        paintTable(general);
+        if (period.kind === "all") paintCharts();
+      }
+    });
 
     save.addEventListener("click", async () => {
       save.disabled = true;
-      note.textContent = "Сохранение";
       try {
-        await readBody(await fetch("/api/stats/days", { method: "POST", headers: { Authorization: authorization() } }));
-        await load();
+        const response = await fetch("/api/stats/days", { method: "POST", headers: { Authorization: authorization() } });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(body.error || "Не удалось сохранить снимок");
+        await loadDays(loadToken);
       } catch (error) {
         note.textContent = error.message;
       } finally {
@@ -896,13 +1019,14 @@
       }
     });
 
-    paintHeading();
+    paintPeriod();
     if (!authorization()) {
       note.textContent = "Сохраните токен кабинета на странице журнала.";
+      setHeading("");
     } else {
-      save.hidden = false;
       load().catch((error) => {
         note.textContent = error.message;
+        setHeading("");
       });
     }
   </script>

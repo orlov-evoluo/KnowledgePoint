@@ -106,9 +106,9 @@
 
     .nav.current { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 
-    .filters { display: flex; gap: 0.45rem; margin-top: 0.85rem; }
+    .period, .filters { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; margin-top: 0.85rem; }
 
-    .filters button {
+    .period button, .filters button {
       min-height: 2.5rem;
       padding: 0.35rem 0.85rem;
       border: 1px solid var(--line);
@@ -119,11 +119,33 @@
       cursor: pointer;
     }
 
-    .filters button[aria-pressed="true"] {
+    .period button[aria-pressed="true"], .filters button[aria-pressed="true"] {
       background: var(--ink);
       border-color: var(--ink);
       color: var(--bg);
     }
+
+    [hidden] { display: none !important; }
+
+    .period label {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+
+    .period input {
+      min-height: 2.5rem;
+      padding: 0.3rem 0.55rem;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--card);
+      color: var(--ink);
+      font: inherit;
+    }
+
+    .period-note { color: var(--muted); font-size: 0.85rem; }
 
     .token-form {
       display: flex;
@@ -428,6 +450,17 @@
         </nav>
       </div>
     </header>
+    <div class="period" id="period" role="group" aria-label="Период">
+      <button type="button" data-kind="all">Всё время</button>
+      <button type="button" data-kind="week">Неделя</button>
+      <button type="button" data-kind="month">Месяц</button>
+      <button type="button" data-kind="day">День</button>
+      <button type="button" data-kind="range">Диапазон</button>
+      <label id="period-day-label" hidden>Дата <input id="period-day" type="date"></label>
+      <label id="period-from-label" hidden>С <input id="period-from" type="date"></label>
+      <label id="period-to-label" hidden>По <input id="period-to" type="date"></label>
+      <span class="period-note" id="period-note"></span>
+    </div>
     <div class="filters" role="group" aria-label="Статус курсов">
       <button type="button" data-status="active" aria-pressed="true">Активные</button>
       <button type="button" data-status="allfinished" aria-pressed="false">Завершённые</button>
@@ -486,6 +519,94 @@
     let general = null;
     let courses = [];
     const selectedStatuses = new Set();
+    const PERIOD_KEY = "knowledgepoint.period";
+    const ZONE = "Europe/Moscow";
+    const periodEl = document.querySelector("#period");
+    const periodNote = document.querySelector("#period-note");
+    const periodDay = document.querySelector("#period-day");
+    const periodFrom = document.querySelector("#period-from");
+    const periodTo = document.querySelector("#period-to");
+    let period = loadPeriod();
+
+    function moscowToday() {
+      const parts = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+      const value = Object.fromEntries(parts.filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
+      return `${value.year}-${value.month}-${value.day}`;
+    }
+
+    function mondayOf(iso) {
+      const [year, month, day] = iso.split("-").map(Number);
+      const date = new Date(Date.UTC(year, month - 1, day));
+      date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
+      return date.toISOString().slice(0, 10);
+    }
+
+    function validDay(value) {
+      return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+    }
+
+    function loadPeriod() {
+      const today = moscowToday();
+      const fallback = { kind: "all", day: today, from: mondayOf(today), to: today };
+      try {
+        const stored = JSON.parse(localStorage.getItem(PERIOD_KEY) || "null");
+        if (!stored || typeof stored !== "object") return fallback;
+        return {
+          kind: ["all", "week", "month", "day", "range"].includes(stored.kind) ? stored.kind : "all",
+          day: validDay(stored.day) ? stored.day : today,
+          from: validDay(stored.from) ? stored.from : mondayOf(today),
+          to: validDay(stored.to) ? stored.to : today,
+        };
+      } catch {
+        return fallback;
+      }
+    }
+
+    function savePeriod() {
+      localStorage.setItem(PERIOD_KEY, JSON.stringify(period));
+    }
+
+    function formatDay(iso) {
+      const [year, month, day] = iso.split("-");
+      return `${day}.${month}.${year}`;
+    }
+
+    function periodBounds() {
+      const today = moscowToday();
+      if (period.kind === "all") return null;
+      if (period.kind === "week") return { from: mondayOf(today), to: today };
+      if (period.kind === "month") return { from: `${today.slice(0, 8)}01`, to: today };
+      if (period.kind === "day") return { from: period.day, to: period.day };
+      if (period.from > period.to) return { error: "Начало периода позже конца" };
+      return { from: period.from, to: period.to };
+    }
+
+    function periodCaption() {
+      const bounds = periodBounds();
+      if (!bounds) return "Всё время";
+      if (bounds.error) return bounds.error;
+      if (bounds.from === bounds.to) return formatDay(bounds.from);
+      return `${formatDay(bounds.from)}–${formatDay(bounds.to)}`;
+    }
+
+    function journalPath(path) {
+      const bounds = periodBounds();
+      if (!bounds || bounds.error) return path;
+      return `${path}?startDate=${bounds.from}&endDate=${bounds.to}`;
+    }
+
+    function paintPeriod() {
+      periodEl.querySelectorAll("button").forEach((button) => {
+        button.setAttribute("aria-pressed", String(button.dataset.kind === period.kind));
+      });
+      periodDay.value = period.day;
+      periodFrom.value = period.from;
+      periodTo.value = period.to;
+      document.querySelector("#period-day-label").hidden = period.kind !== "day";
+      document.querySelector("#period-from-label").hidden = period.kind !== "range";
+      document.querySelector("#period-to-label").hidden = period.kind !== "range";
+      periodNote.textContent = periodCaption();
+    }
 
     function esc(value) {
       return String(value ?? "").replace(/[&<>"']/g, (char) => ({
@@ -911,7 +1032,7 @@
       const pending = courses.slice();
       pending.forEach(async (course) => {
         try {
-          const detail = await api(`/journal/${studentId}/detail/${course.id}`);
+          const detail = await api(journalPath(`/journal/${studentId}/detail/${course.id}`));
           if (token !== enrichToken) return;
           applyCourseDetail(course, detail);
           paintCourseFacts(course);
@@ -942,7 +1063,7 @@
       renderCourses();
       lessonsEl.innerHTML = `<p class="message">Загрузка уроков</p>`;
       try {
-        const detail = await api(`/journal/${studentId}/detail/${courseId}`);
+        const detail = await api(journalPath(`/journal/${studentId}/detail/${courseId}`));
         const loaded = courses.find((item) => item.id === courseId);
         if (loaded) {
           applyCourseDetail(loaded, detail);
@@ -964,7 +1085,16 @@
       document.querySelectorAll(".filters button").forEach((button) => {
         button.setAttribute("aria-pressed", String(button.dataset.status === status));
       });
-      const journal = await api(`/journal/${studentId}/${status}`);
+      const bounds = periodBounds();
+      if (bounds && bounds.error) {
+        courses = [];
+        general = null;
+        statsEl.innerHTML = "";
+        coursesEl.innerHTML = `<p class="message">${esc(bounds.error)}</p>`;
+        lessonsEl.innerHTML = "";
+        return;
+      }
+      const journal = await api(journalPath(`/journal/${studentId}/${status}`));
       const student = journal.student;
       setHeading(student ? `${student.firstName} ${student.lastName}`.trim() : "");
       general = journal.general;
@@ -987,6 +1117,35 @@
       }
       renderAllLessons();
     }
+
+    periodEl.addEventListener("click", async (event) => {
+      const button = event.target.closest("button[data-kind]");
+      if (!button || button.dataset.kind === period.kind) return;
+      period.kind = button.dataset.kind;
+      savePeriod();
+      paintPeriod();
+      if (!studentId) return;
+      try {
+        await load(status);
+      } catch (error) {
+        coursesEl.innerHTML = `<p class="message">${esc(error.message)}</p>`;
+      }
+    });
+
+    periodEl.addEventListener("change", async (event) => {
+      const input = event.target;
+      if (input === periodDay && validDay(input.value)) period.day = input.value;
+      if (input === periodFrom && validDay(input.value)) period.from = input.value;
+      if (input === periodTo && validDay(input.value)) period.to = input.value;
+      savePeriod();
+      paintPeriod();
+      if (!studentId || (period.kind !== "day" && period.kind !== "range")) return;
+      try {
+        await load(status);
+      } catch (error) {
+        coursesEl.innerHTML = `<p class="message">${esc(error.message)}</p>`;
+      }
+    });
 
     document.querySelector(".filters").addEventListener("click", async (event) => {
       const button = event.target.closest("button");
@@ -1100,6 +1259,7 @@
       await boot();
     });
 
+    paintPeriod();
     boot().catch((error) => {
       setHeading("");
       coursesEl.innerHTML = `<p class="message">${esc(error.message)}</p>`;

@@ -1,0 +1,42 @@
+:root {
+  --bg: #e6eef0;
+  --ink: #1a2420;
+  --muted: #5c6a64;
+  --line: #d3e0da;
+  --card: #f6fbfa;
+}
+
+body {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(circle, rgba(255, 255, 255, 0.95) 1px, transparent 1.4px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.72) 1.5px, transparent 2.1px);
+  background-size: 148px 190px, 236px 268px;
+  background-position: 18px 36px, 90px 140px;
+  background-attachment: fixed;
+}
+
+.eyebrow::before {
+  content: "";
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  margin-right: 0.4rem;
+  vertical-align: -0.08em;
+  background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.2v13.6M1.5 4.4 14.5 11.6M14.5 4.4 1.5 11.6' fill='none' stroke='%23c6a15a' stroke-width='1.2' stroke-linecap='round'/%3E%3Ccircle cx='8' cy='8' r='1.15' fill='%23c6a15a'/%3E%3C/svg%3E");
+}
+
+.site-header::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 6px;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 4px 3px, #1f6b4a 2px, transparent 2.4px),
+    radial-gradient(circle at 12px 3px, #c6a15a 1.6px, transparent 2.1px);
+  background-size: 16px 6px;
+  background-repeat: repeat-x;
+}
