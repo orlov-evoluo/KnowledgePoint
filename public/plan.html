@@ -434,6 +434,60 @@
       return /тестирован/i.test(name || "");
     }
 
+    function foldName(value) {
+      return String(value || "").toLowerCase().replace(/ё/g, "е");
+    }
+
+    function courseLabel(course) {
+      return course.courseName || course.name || "";
+    }
+
+    function isAttestationName(name) {
+      return /аттестац/i.test(name || "");
+    }
+
+    function courseKey(name) {
+      return foldName(name)
+        .replace(/\.\s*\d+\s*класс\s*$/i, "")
+        .replace(/\s+\d+(?:\s*[-–]\s*\d+)?\s*класс\s*$/i, "")
+        .replace(/[^a-zа-я0-9]+/gi, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function attestationTopic(name) {
+      const body = String(name || "").replace(/^аттестация\s*№\s*\d+\.\s*/i, "");
+      const teacher = body.match(/\s+учитель:\s*(\S+)/i);
+      return {
+        title: courseKey(body.replace(/\s+учитель:.*$/i, "")),
+        teacher: teacher ? foldName(teacher[1]) : "",
+      };
+    }
+
+    function knownLessons(course) {
+      if (course.detail && Array.isArray(course.detail.lessons)) return course.detail.lessons;
+      if (Array.isArray(course.lessons)) return course.lessons;
+      return null;
+    }
+
+    function courseHasLessons(course) {
+      const lessons = knownLessons(course);
+      return !lessons || lessons.length > 0;
+    }
+
+    function attestationKept(lessonName, catalog) {
+      const topic = attestationTopic(lessonName);
+      if (!topic.title) return false;
+      return catalog.some((course) => {
+        if (isAttestationName(courseLabel(course))) return false;
+        if (!courseHasLessons(course)) return false;
+        if (courseKey(courseLabel(course)) !== topic.title) return false;
+        if (!topic.teacher) return true;
+        const last = foldName(course.teacher?.lastName);
+        return !last || last === topic.teacher;
+      });
+    }
+
     function workKind(lesson, needTutor) {
       if (isTesting(lesson.name)) return null;
       if (needTutor === false) return "self";
@@ -495,6 +549,7 @@
         if (!course.lessons) return;
         const score = outstandingOf(course);
         course.lessons.forEach((lesson) => {
+          if (isAttestationName(course.name) && !attestationKept(lesson.name, model.courses)) return;
           const kind = workKind(lesson, course.needTutor);
           if (!kind || (kind === "self" && !view.self)) return;
           const stamp = model.dates.get(`${course.id}:${lesson.id}`);
@@ -741,13 +796,16 @@
       const courses = [];
       const seen = new Set();
       [["active", active], ["allfinished", finished]].forEach(([list, journal]) => {
+        const rich = new Map((journal.stats?.courses || []).map((item) => [item.id, item]));
         (journal.courses || []).forEach((course) => {
           if (!course.id || seen.has(course.id)) return;
           seen.add(course.id);
+          const full = rich.get(course.id);
           courses.push({
             id: course.id,
             name: course.courseName || "Курс",
             list,
+            teacher: full?.teacher ?? course.teacher ?? null,
             needTutor: course.needTutor !== false,
             homeworks: course.homeworks || { accepted: 0, total: 0, fixRequired: 0 },
             lessons: null,

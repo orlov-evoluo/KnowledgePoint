@@ -965,10 +965,17 @@
 
     function renderLessons(detail) {
       const needTutor = detail.course.needTutor;
-      const lessons = (detail.lessons || []).filter((lesson) => matchesStatuses(lessonStatusKeys(lesson, needTutor)));
+      const attestation = isAttestationName(detail.course.courseName);
+      const source = attestation
+        ? (detail.lessons || []).filter((lesson) => attestationKept(lesson.name, courses))
+        : (detail.lessons || []);
+      const lessons = source.filter((lesson) => matchesStatuses(lessonStatusKeys(lesson, needTutor)));
+      const empty = source.length && selectedStatuses.size
+        ? "Нет уроков с выбранными статусами."
+        : (attestation ? "Нет курсов с уроками." : "Уроков в курсе нет.");
       const rows = lessons.length
         ? lessons.map((lesson) => lessonCard(detail.course.id, lesson, needTutor)).join("")
-        : `<p class="message">${(detail.lessons || []).length && selectedStatuses.size ? "Нет уроков с выбранными статусами." : "Уроков в курсе нет."}</p>`;
+        : `<p class="message">${empty}</p>`;
       lessonsEl.innerHTML = `<h2>${esc(detail.course.courseName)}</h2>${rows}`;
     }
 
@@ -983,7 +990,7 @@
       const blocks = courses.flatMap((course) => {
         if (!course.detail) return [];
         const needTutor = course.detail.course.needTutor;
-        const lessons = (course.detail.lessons || []).filter((lesson) => matchesStatuses(lessonStatusKeys(lesson, needTutor)));
+        const lessons = lessonsToShow(course).filter((lesson) => matchesStatuses(lessonStatusKeys(lesson, needTutor)));
         if (!lessons.length) return [];
         const rows = lessons.map((lesson) => lessonCard(course.id, lesson, needTutor)).join("");
         return [`<section class="course-lessons"><h2>${esc(course.courseName)}</h2>${rows}</section>`];
@@ -998,19 +1005,88 @@
 
     let enrichToken = 0;
 
+    function foldName(value) {
+      return String(value || "").toLowerCase().replace(/ё/g, "е");
+    }
+
+    function courseLabel(course) {
+      return course.courseName || course.name || "";
+    }
+
+    function isAttestationName(name) {
+      return /аттестац/i.test(name || "");
+    }
+
+    function courseKey(name) {
+      return foldName(name)
+        .replace(/\.\s*\d+\s*класс\s*$/i, "")
+        .replace(/\s+\d+(?:\s*[-–]\s*\d+)?\s*класс\s*$/i, "")
+        .replace(/[^a-zа-я0-9]+/gi, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function attestationTopic(name) {
+      const body = String(name || "").replace(/^аттестация\s*№\s*\d+\.\s*/i, "");
+      const teacher = body.match(/\s+учитель:\s*(\S+)/i);
+      return {
+        title: courseKey(body.replace(/\s+учитель:.*$/i, "")),
+        teacher: teacher ? foldName(teacher[1]) : "",
+      };
+    }
+
+    function knownLessons(course) {
+      if (course.detail && Array.isArray(course.detail.lessons)) return course.detail.lessons;
+      if (Array.isArray(course.lessons)) return course.lessons;
+      return null;
+    }
+
+    function courseHasLessons(course) {
+      const lessons = knownLessons(course);
+      return !lessons || lessons.length > 0;
+    }
+
+    function attestationKept(lessonName, catalog) {
+      const topic = attestationTopic(lessonName);
+      if (!topic.title) return false;
+      return catalog.some((course) => {
+        if (isAttestationName(courseLabel(course))) return false;
+        if (!courseHasLessons(course)) return false;
+        if (courseKey(courseLabel(course)) !== topic.title) return false;
+        if (!topic.teacher) return true;
+        const last = foldName(course.teacher?.lastName);
+        return !last || last === topic.teacher;
+      });
+    }
+
+    function lessonsToShow(course) {
+      const lessons = course.detail?.lessons || [];
+      if (!isAttestationName(course.courseName)) return lessons;
+      return lessons.filter((lesson) => attestationKept(lesson.name, courses));
+    }
+
     function applyCourseDetail(course, detail) {
-      const lessons = detail.lessons || [];
+      course.detail = detail;
+      const lessons = lessonsToShow(course);
       const webinars = lessons.filter((lesson) => lesson.webinar);
       course.webinars = {
         completed: webinars.filter((lesson) => lesson.isWatched).length,
         total: webinars.length,
       };
-      const testStat = (detail.course?.generalStats || []).find((item) => item.type === "test");
-      const match = testStat?.subTitle?.match(/(\d+)\s*%/);
-      course.testQuality = match ? Number(match[1]) : null;
+      if (isAttestationName(course.courseName)) {
+        const tests = lessons.filter((lesson) => lesson.test || lesson.testKey);
+        const ratios = tests.map((lesson) => lesson.test?.successRation).filter((value) => typeof value === "number");
+        course.test = { completed: tests.filter(testTaken).length, total: tests.length };
+        course.testQuality = ratios.length ? Math.round(ratios.reduce((sum, value) => sum + value, 0) / ratios.length) : null;
+      } else {
+        const testStat = (detail.course?.generalStats || []).find((item) => item.type === "test");
+        const match = testStat?.subTitle?.match(/(\d+)\s*%/);
+        course.testQuality = match ? Number(match[1]) : null;
+      }
       course.lessonKeys = lessons.map((lesson) => lessonStatusKeys(lesson, course.needTutor));
-      course.detail = detail;
       renderHeader();
+      const open = courses.find((item) => item.id === openCourseId);
+      if (open && isAttestationName(open.courseName) && open.detail) renderLessons(open.detail);
     }
 
     function paintCourseFacts(course) {

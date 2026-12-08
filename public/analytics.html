@@ -454,17 +454,93 @@
       return `${quantity} · качество ${course.testQuality}%`;
     }
 
+    function foldName(value) {
+      return String(value || "").toLowerCase().replace(/ё/g, "е");
+    }
+
+    function courseLabel(course) {
+      return course.courseName || course.name || "";
+    }
+
+    function isAttestationName(name) {
+      return /аттестац/i.test(name || "");
+    }
+
+    function courseKey(name) {
+      return foldName(name)
+        .replace(/\.\s*\d+\s*класс\s*$/i, "")
+        .replace(/\s+\d+(?:\s*[-–]\s*\d+)?\s*класс\s*$/i, "")
+        .replace(/[^a-zа-я0-9]+/gi, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function attestationTopic(name) {
+      const body = String(name || "").replace(/^аттестация\s*№\s*\d+\.\s*/i, "");
+      const teacher = body.match(/\s+учитель:\s*(\S+)/i);
+      return {
+        title: courseKey(body.replace(/\s+учитель:.*$/i, "")),
+        teacher: teacher ? foldName(teacher[1]) : "",
+      };
+    }
+
+    function knownLessons(course) {
+      if (course.detail && Array.isArray(course.detail.lessons)) return course.detail.lessons;
+      if (Array.isArray(course.lessons)) return course.lessons;
+      return null;
+    }
+
+    function courseHasLessons(course) {
+      const lessons = knownLessons(course);
+      return !lessons || lessons.length > 0;
+    }
+
+    function attestationKept(lessonName, catalog) {
+      const topic = attestationTopic(lessonName);
+      if (!topic.title) return false;
+      return catalog.some((course) => {
+        if (isAttestationName(courseLabel(course))) return false;
+        if (!courseHasLessons(course)) return false;
+        if (courseKey(courseLabel(course)) !== topic.title) return false;
+        if (!topic.teacher) return true;
+        const last = foldName(course.teacher?.lastName);
+        return !last || last === topic.teacher;
+      });
+    }
+
+    function lessonsToShow(course) {
+      const lessons = course.detail?.lessons || [];
+      if (!isAttestationName(course.courseName)) return lessons;
+      return lessons.filter((lesson) => attestationKept(lesson.name, courses));
+    }
+
+    function snapshotItemKept(item) {
+      const course = courses.find((entry) => entry.id === item.courseId);
+      if (!course || !isAttestationName(course.courseName)) return true;
+      return attestationKept(item.name, courses);
+    }
+
     function applyDetail(course, detail) {
-      const lessons = detail.lessons || [];
+      course.detail = detail;
+      const lessons = lessonsToShow(course);
       const webinars = lessons.filter((lesson) => lesson.webinar);
       course.webinars = {
         completed: webinars.filter((lesson) => lesson.isWatched).length,
         total: webinars.length,
       };
-      const testStat = (detail.course?.generalStats || []).find((item) => item.type === "test");
-      const match = testStat?.subTitle?.match(/(\d+)\s*%/);
-      course.testQuality = match ? Number(match[1]) : null;
-      course.detail = detail;
+      if (isAttestationName(course.courseName)) {
+        const tests = lessons.filter((lesson) => lesson.test || lesson.testKey);
+        const ratios = tests.map((lesson) => lesson.test?.successRation).filter((value) => typeof value === "number");
+        course.test = { completed: tests.filter((lesson) => {
+          const test = lesson.test;
+          return test && (test.isSuccess === true || test.score != null || typeof test.successRation === "number");
+        }).length, total: tests.length };
+        course.testQuality = ratios.length ? Math.round(ratios.reduce((sum, value) => sum + value, 0) / ratios.length) : null;
+      } else {
+        const testStat = (detail.course?.generalStats || []).find((item) => item.type === "test");
+        const match = testStat?.subTitle?.match(/(\d+)\s*%/);
+        course.testQuality = match ? Number(match[1]) : null;
+      }
     }
 
     function visibleCourses() {
@@ -745,7 +821,7 @@
         drawn.push(chart("Тесты", [{
           label: "Сданы",
           color: "#5b4b8a",
-          values: days.map((day) => (day.breakdown?.tests || []).filter((item) => courseAllowed(item.courseId) && item.done).length),
+          values: days.map((day) => (day.breakdown?.tests || []).filter((item) => courseAllowed(item.courseId) && snapshotItemKept(item) && item.done).length),
         }]));
       }
       if (metricOn("quality")) {
@@ -753,7 +829,7 @@
           label: "Среднее сданных",
           color: "#1d5c99",
           values: days.map((day) => {
-            const done = (day.breakdown?.tests || []).filter((item) => courseAllowed(item.courseId) && item.done && typeof item.quality === "number");
+            const done = (day.breakdown?.tests || []).filter((item) => courseAllowed(item.courseId) && snapshotItemKept(item) && item.done && typeof item.quality === "number");
             if (!done.length) return null;
             return done.reduce((sum, item) => sum + item.quality, 0) / done.length;
           }),
@@ -766,7 +842,7 @@
       return chart("Домашки", HOMEWORK_STATUS.map(([id, label, color]) => ({
         label,
         color,
-        values: days.map((day) => (day.breakdown?.homeworks || []).filter((item) => courseAllowed(item.courseId) && item.status === id).length),
+        values: days.map((day) => (day.breakdown?.homeworks || []).filter((item) => courseAllowed(item.courseId) && snapshotItemKept(item) && item.status === id).length),
       })));
     }
 
@@ -774,7 +850,7 @@
       return chart("РНО", [{
         label: "На доработке",
         color: "#a15c07",
-        values: days.map((day) => (day.breakdown?.revisions || []).filter((item) => courseAllowed(item.courseId)).length),
+        values: days.map((day) => (day.breakdown?.revisions || []).filter((item) => courseAllowed(item.courseId) && snapshotItemKept(item)).length),
       }]);
     }
 
@@ -920,7 +996,7 @@
       const map = new Map();
       days.forEach((day) => {
         (day.breakdown?.[kind] || []).forEach((item) => {
-          if (!courseAllowed(item.courseId)) return;
+          if (!courseAllowed(item.courseId) || !snapshotItemKept(item)) return;
           const key = `${item.courseId}:${item.lessonId}`;
           if (!map.has(key)) {
             map.set(key, { courseId: item.courseId, lessonId: item.lessonId, name: item.name, courseName: courseName(item.courseId), byDay: {} });
@@ -1112,7 +1188,7 @@
         return;
       }
       if (view.scope === "tests") {
-        const rows = list.flatMap((course) => (course.detail?.lessons || [])
+        const rows = list.flatMap((course) => lessonsToShow(course)
           .filter((lesson) => lesson.test || lesson.testKey)
           .map((lesson) => [esc(course.courseName), esc(lesson.name), lessonResult(lesson)]));
         table.innerHTML = rows.length ? tableHtml(["Курс", "Тест", "Результат"], rows) : `<p class="note">Тестов за этот период нет.</p>`;
@@ -1121,7 +1197,7 @@
       if (view.scope === "homeworks") {
         const rows = list.flatMap((course) => {
           if (course.needTutor === false) return [[esc(course.courseName), "Самопроверка", "самопроверка"]];
-          return (course.detail?.lessons || [])
+          return lessonsToShow(course)
             .filter((lesson) => lesson.homework != null && !testingOnlyHomework(lesson))
             .map((lesson) => [esc(course.courseName), esc(lesson.name), esc(WORK[lesson.status] || "—")]);
         });
@@ -1130,7 +1206,7 @@
       }
       const rows = list.flatMap((course) => {
         const ratio = rnoText(course);
-        const open = (course.detail?.lessons || []).filter((lesson) => lesson.status === "fix_required" && lesson.homework != null && !testingOnlyHomework(lesson));
+        const open = lessonsToShow(course).filter((lesson) => lesson.status === "fix_required" && lesson.homework != null && !testingOnlyHomework(lesson));
         if (!open.length) return [[esc(course.courseName), esc(ratio), "—"]];
         return open.map((lesson) => [esc(course.courseName), esc(ratio), esc(lesson.name)]);
       });
@@ -1162,7 +1238,7 @@
       const rich = new Map((journal.stats?.courses || []).map((course) => [course.id, course]));
       courses = [...(journal.courses || [])].map((course) => {
         const full = rich.get(course.id);
-        return { ...course, test: full?.test ?? course.test ?? null };
+        return { ...course, teacher: full?.teacher ?? course.teacher ?? null, test: full?.test ?? course.test ?? null };
       }).sort((a, b) => a.courseName.localeCompare(b.courseName, "ru"));
       await Promise.all(courses.map(async (course) => {
         const detail = await api(journalPath(`/journal/${studentId}/detail/${course.id}`));
@@ -1174,6 +1250,7 @@
       toolbar.hidden = false;
       paintControls();
       paintTable(general);
+      if (period.kind === "all" && days.length) paintCharts();
     }
 
     async function loadDays(token) {
