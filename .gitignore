@@ -1,6 +1,7 @@
 target/
 build/
 .gradle/
+.idea/
 .data/
 .env
 .env.*

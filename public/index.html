@@ -620,7 +620,15 @@
 
     function percent(done, total) {
       if (!total) return 0;
-      return Math.max(0, Math.min(100, Math.round((done / total) * 100)));
+      return Math.max(0, Math.min(100, (done / total) * 100));
+    }
+
+    function round2(value) {
+      return Math.round(value * 100) / 100;
+    }
+
+    function formatPercent(value) {
+      return `${value.toFixed(2).replace(".", ",")}%`;
     }
 
     function countLine(count, empty) {
@@ -678,7 +686,7 @@
       if (course.needTutor === false) return "самопроверка";
       const homeworks = courseHomework(course);
       if (!homeworks.total) return "нет";
-      return `${homeworks.accepted}/${homeworks.total} · ${percent(homeworks.accepted, homeworks.total)}%`;
+      return `${homeworks.accepted}/${homeworks.total} · ${formatPercent(percent(homeworks.accepted, homeworks.total))}`;
     }
 
     function rnoText(course) {
@@ -690,14 +698,14 @@
 
     function testQuantity(test) {
       if (!test || !test.total) return null;
-      return `${test.completed}/${test.total} · ${percent(test.completed, test.total)}%`;
+      return `${test.completed}/${test.total} · ${formatPercent(percent(test.completed, test.total))}`;
     }
 
     function testCardText(course) {
       const quantity = testQuantity(course.test);
       if (!quantity) return "нет";
       if (typeof course.testQuality !== "number") return quantity;
-      return `${quantity} · качество ${course.testQuality}%`;
+      return `${quantity} · качество ${formatPercent(course.testQuality)}`;
     }
 
     function overallTest() {
@@ -723,7 +731,7 @@
       return {
         completed,
         total,
-        quality: pending || !weight ? null : Math.round(sum / weight),
+        quality: pending || !weight ? null : round2(sum / weight),
         pending,
       };
     }
@@ -853,14 +861,14 @@
         items.push(["Тесты", "нет", false]);
       } else {
         items.push(["Количество тестов", quantity, false]);
-        const quality = typeof model.testQuality === "number" ? `${model.testQuality}%` : (model.testPending ? "…" : "нет");
+        const quality = typeof model.testQuality === "number" ? formatPercent(model.testQuality) : (model.testPending ? "…" : "нет");
         items.push(["Качество тестов", quality, false]);
       }
       if (model.needTutor === false) {
         items.push(["Сдано", "самопроверка", false]);
       } else {
         const homeworks = model.homeworks || { accepted: 0, total: 0 };
-        items.push(["Сдано", homeworks.total ? `${homeworks.accepted}/${homeworks.total} · ${percent(homeworks.accepted, homeworks.total)}%` : "нет", false]);
+        items.push(["Сдано", homeworks.total ? `${homeworks.accepted}/${homeworks.total} · ${formatPercent(percent(homeworks.accepted, homeworks.total))}` : "нет", false]);
         const rno = model.rno;
         if (rno?.pending) items.push(["РНО", "…", false]);
         else if (rno?.total) items.push(["РНО", `${rno.done}/${rno.total}`, rno.done < rno.total]);
@@ -948,7 +956,7 @@
         ? `${lesson.test.completed ?? 0} из ${lesson.test.total ?? 0}`
         : "";
       const test = lesson.test && ratio !== null
-        ? `<div class="test"><span>${esc(testScore)}</span><div class="bar" role="img" aria-label="Тест выполнен на ${ratio} процентов"><i style="width:${ratio}%"></i></div><b>${ratio}%</b></div>`
+        ? `<div class="test"><span>${esc(testScore)}</span><div class="bar" role="img" aria-label="Тест выполнен на ${formatPercent(ratio)}"><i style="width:${ratio}%"></i></div><b>${formatPercent(ratio)}</b></div>`
         : "";
       const kind = [lesson.type === "text" ? "текст" : lesson.record ? "запись" : "", lesson.webinar ? "вебинар" : ""]
         .filter(Boolean).join(" · ");
@@ -1077,11 +1085,11 @@
         const tests = lessons.filter((lesson) => lesson.test || lesson.testKey);
         const ratios = tests.map((lesson) => lesson.test?.successRation).filter((value) => typeof value === "number");
         course.test = { completed: tests.filter(testTaken).length, total: tests.length };
-        course.testQuality = ratios.length ? Math.round(ratios.reduce((sum, value) => sum + value, 0) / ratios.length) : null;
+        course.testQuality = ratios.length ? round2(ratios.reduce((sum, value) => sum + value, 0) / ratios.length) : null;
       } else {
         const testStat = (detail.course?.generalStats || []).find((item) => item.type === "test");
-        const match = testStat?.subTitle?.match(/(\d+)\s*%/);
-        course.testQuality = match ? Number(match[1]) : null;
+        const match = testStat?.subTitle?.match(/(\d+(?:[.,]\d+)?)\s*%/);
+        course.testQuality = match ? round2(Number(match[1].replace(",", "."))) : null;
       }
       course.lessonKeys = lessons.map((lesson) => lessonStatusKeys(lesson, course.needTutor));
       renderHeader();

@@ -398,7 +398,15 @@
 
     function percent(done, total) {
       if (!total) return 0;
-      return Math.max(0, Math.min(100, Math.round((done / total) * 100)));
+      return Math.max(0, Math.min(100, (done / total) * 100));
+    }
+
+    function round2(value) {
+      return Math.round(value * 100) / 100;
+    }
+
+    function formatPercent(value) {
+      return `${value.toFixed(2).replace(".", ",")}%`;
     }
 
     function countLine(count, empty) {
@@ -406,8 +414,12 @@
       return `${count.completed}/${count.total}`;
     }
 
+    function testingOnlyName(name) {
+      return /тестирован/i.test(name || "");
+    }
+
     function testingOnlyHomework(lesson) {
-      return /тестирован/i.test(lesson.name || "");
+      return testingOnlyName(lesson.name);
     }
 
     function courseHomework(course) {
@@ -432,7 +444,7 @@
       if (course.needTutor === false) return "самопроверка";
       const homeworks = courseHomework(course);
       if (!homeworks.total) return "нет";
-      return `${homeworks.accepted}/${homeworks.total} · ${percent(homeworks.accepted, homeworks.total)}%`;
+      return `${homeworks.accepted}/${homeworks.total} · ${formatPercent(percent(homeworks.accepted, homeworks.total))}`;
     }
 
     function rnoText(course) {
@@ -444,14 +456,14 @@
 
     function testQuantity(test) {
       if (!test || !test.total) return null;
-      return `${test.completed}/${test.total} · ${percent(test.completed, test.total)}%`;
+      return `${test.completed}/${test.total} · ${formatPercent(percent(test.completed, test.total))}`;
     }
 
     function testCardText(course) {
       const quantity = testQuantity(course.test);
       if (!quantity) return "нет";
       if (typeof course.testQuality !== "number") return quantity;
-      return `${quantity} · качество ${course.testQuality}%`;
+      return `${quantity} · качество ${formatPercent(course.testQuality)}`;
     }
 
     function foldName(value) {
@@ -520,6 +532,51 @@
       return attestationKept(item.name, courses);
     }
 
+    function courseTests(day, course) {
+      const own = (day.breakdown?.tests || []).filter((item) => item.courseId === course.id);
+      if (isAttestationName(course.name) && own.length) {
+        const items = own.filter((item) => snapshotItemKept(item));
+        const ratios = items.map((item) => item.quality).filter((value) => typeof value === "number");
+        return {
+          completed: items.filter((item) => item.done).length,
+          total: items.length,
+          quality: ratios.length ? round2(ratios.reduce((sum, value) => sum + value, 0) / ratios.length) : null,
+        };
+      }
+      return {
+        completed: course.testsCompleted || 0,
+        total: course.testsTotal || 0,
+        quality: typeof course.testQuality === "number" ? round2(course.testQuality) : null,
+      };
+    }
+
+    function courseWorks(day, course) {
+      if (course.needTutor === false) return { accepted: 0, total: 0, fix: 0 };
+      const items = (day.breakdown?.homeworks || []).filter((item) =>
+        item.courseId === course.id && item.status !== "self" && !testingOnlyName(item.name) && snapshotItemKept(item));
+      return {
+        accepted: items.filter((item) => item.status === "accepted").length,
+        total: items.length,
+        fix: items.filter((item) => item.status === "fix_required").length,
+      };
+    }
+
+    function coursePicture(day, course) {
+      const tests = courseTests(day, course);
+      const work = courseWorks(day, course);
+      return {
+        id: course.id,
+        name: course.name,
+        needTutor: course.needTutor,
+        testsCompleted: tests.completed,
+        testsTotal: tests.total,
+        testQuality: tests.quality,
+        homeworksAccepted: work.accepted,
+        homeworksTotal: work.total,
+        fixRequired: work.fix,
+      };
+    }
+
     function applyDetail(course, detail) {
       course.detail = detail;
       const lessons = lessonsToShow(course);
@@ -535,11 +592,11 @@
           const test = lesson.test;
           return test && (test.isSuccess === true || test.score != null || typeof test.successRation === "number");
         }).length, total: tests.length };
-        course.testQuality = ratios.length ? Math.round(ratios.reduce((sum, value) => sum + value, 0) / ratios.length) : null;
+        course.testQuality = ratios.length ? round2(ratios.reduce((sum, value) => sum + value, 0) / ratios.length) : null;
       } else {
         const testStat = (detail.course?.generalStats || []).find((item) => item.type === "test");
-        const match = testStat?.subTitle?.match(/(\d+)\s*%/);
-        course.testQuality = match ? Number(match[1]) : null;
+        const match = testStat?.subTitle?.match(/(\d+(?:[.,]\d+)?)\s*%/);
+        course.testQuality = match ? round2(Number(match[1].replace(",", "."))) : null;
       }
     }
 
@@ -566,6 +623,7 @@
     function summedRno(list) {
       const sum = { done: 0, total: 0 };
       list.forEach((course) => {
+        if (course.needTutor === false) return;
         const rno = rnoRatio(course);
         if (!rno || !rno.total) return;
         sum.done += rno.done;
@@ -594,7 +652,7 @@
           weight += test.completed;
         }
       });
-      return { completed, total, quality: pending || !weight ? null : Math.round(sum / weight), pending };
+      return { completed, total, quality: pending || !weight ? null : round2(sum / weight), pending };
     }
 
     function summedWebinars(list) {
@@ -618,13 +676,13 @@
       const homework = summedHomework(list);
       const rno = summedRno(list);
       const webinars = summedWebinars(list) || general?.webinars;
-      const quality = tests.pending ? "…" : (typeof tests.quality === "number" ? `${tests.quality}%` : "нет");
+      const quality = tests.pending ? "…" : (typeof tests.quality === "number" ? formatPercent(tests.quality) : "нет");
       const submitted = !homework.tutor && homework.self
         ? "самопроверка"
-        : (homework.total ? `${homework.accepted}/${homework.total} · ${percent(homework.accepted, homework.total)}%` : "нет");
+        : (homework.total ? `${homework.accepted}/${homework.total} · ${formatPercent(percent(homework.accepted, homework.total))}` : "нет");
       return [
         ["Вебинары", esc(countLine(webinars, "нет"))],
-        ["Количество тестов", esc(tests.total ? `${tests.completed}/${tests.total} · ${percent(tests.completed, tests.total)}%` : "нет")],
+        ["Количество тестов", esc(tests.total ? `${tests.completed}/${tests.total} · ${formatPercent(percent(tests.completed, tests.total))}` : "нет")],
         ["Качество тестов", esc(quality)],
         ["Сдано", esc(submitted)],
         ["РНО", esc(rno.total ? `${rno.done}/${rno.total}` : "нет")],
@@ -640,12 +698,7 @@
         ? test.successRation
         : (test.total ? percent(test.completed, test.total) : null);
       const score = test.total ? `${test.completed ?? 0} из ${test.total}` : "";
-      return esc([score, ratio == null ? "" : `${ratio}%`].filter(Boolean).join(" · ") || "Сдан");
-    }
-
-    function ratio(done, total) {
-      if (!total) return 0;
-      return (done / total) * 100;
+      return esc([score, ratio == null ? "" : formatPercent(ratio)].filter(Boolean).join(" · ") || "Сдан");
     }
 
     function courseAllowed(id) {
@@ -668,7 +721,7 @@
         return {
           testsCompleted: day.tests.completed,
           testsTotal: day.tests.total,
-          testQuality: typeof day.testQuality === "number" ? day.testQuality : null,
+          testQuality: typeof day.testQuality === "number" ? round2(day.testQuality) : null,
           accepted: day.homeworks.accepted,
           homeworksTotal: day.homeworks.total,
           outstanding: Math.max(0, (day.homeworks.total || 0) - (day.homeworks.accepted || 0) - (day.homeworks.fixRequired || 0)),
@@ -677,20 +730,7 @@
         };
       }
       const listed = (day.breakdown.courses || []).filter((course) => courseAllowed(course.id));
-      if (view.courses.length && !listed.length) return null;
-      if (!view.courses.length && day.breakdown.summary) {
-        const summary = day.breakdown.summary;
-        return {
-          testsCompleted: summary.testsCompleted,
-          testsTotal: summary.testsTotal,
-          testQuality: typeof summary.testQuality === "number" ? summary.testQuality : null,
-          accepted: summary.homeworksAccepted,
-          homeworksTotal: summary.homeworksTotal,
-          outstanding: Math.max(0, (summary.homeworksTotal || 0) - (summary.homeworksAccepted || 0) - (summary.fixRequired || 0)),
-          revisions: summary.fixRequired,
-          selfOnly: false,
-        };
-      }
+      if (!listed.length) return null;
       let testsCompleted = 0;
       let testsTotal = 0;
       let accepted = 0;
@@ -703,27 +743,28 @@
       let tutor = false;
       let self = false;
       listed.forEach((course) => {
-        testsCompleted += course.testsCompleted || 0;
-        testsTotal += course.testsTotal || 0;
-        if ((course.testsTotal || 0) > 0 && typeof course.testQuality !== "number") pending = true;
-        if (typeof course.testQuality === "number" && course.testsCompleted) {
-          sum += course.testQuality * course.testsCompleted;
-          weight += course.testsCompleted;
+        const picture = coursePicture(day, course);
+        testsCompleted += picture.testsCompleted;
+        testsTotal += picture.testsTotal;
+        if (picture.testsTotal && typeof picture.testQuality !== "number") pending = true;
+        if (typeof picture.testQuality === "number" && picture.testsCompleted) {
+          sum += picture.testQuality * picture.testsCompleted;
+          weight += picture.testsCompleted;
         }
-        if (course.needTutor === false) {
+        if (picture.needTutor === false) {
           self = true;
           return;
         }
         tutor = true;
-        accepted += course.homeworksAccepted || 0;
-        homeworksTotal += course.homeworksTotal || 0;
-        outstanding += Math.max(0, (course.homeworksTotal || 0) - (course.homeworksAccepted || 0) - (course.fixRequired || 0));
-        revisions += course.fixRequired || 0;
+        accepted += picture.homeworksAccepted;
+        homeworksTotal += picture.homeworksTotal;
+        outstanding += Math.max(0, picture.homeworksTotal - picture.homeworksAccepted - picture.fixRequired);
+        revisions += picture.fixRequired;
       });
       return {
         testsCompleted,
         testsTotal,
-        testQuality: pending || !weight ? null : sum / weight,
+        testQuality: pending || !weight ? null : round2(sum / weight),
         accepted: tutor ? accepted : null,
         homeworksTotal: tutor ? homeworksTotal : null,
         outstanding: tutor ? outstanding : null,
@@ -733,9 +774,9 @@
     }
 
     function metricValue(summary, id) {
-      if (id === "tests") return ratio(summary.testsCompleted, summary.testsTotal);
+      if (id === "tests") return summary.testsTotal ? percent(summary.testsCompleted, summary.testsTotal) : null;
       if (id === "quality") return summary.testQuality;
-      if (id === "accepted") return summary.accepted == null ? null : ratio(summary.accepted, summary.homeworksTotal);
+      if (id === "accepted") return summary.accepted == null || !summary.homeworksTotal ? null : percent(summary.accepted, summary.homeworksTotal);
       if (id === "outstanding") return summary.outstanding;
       return summary.revisions;
     }
@@ -785,11 +826,11 @@
 
     function coursePoint(found, id) {
       if (!found) return null;
-      if (id === "tests") return found.testsTotal ? ratio(found.testsCompleted || 0, found.testsTotal) : null;
+      if (id === "tests") return found.testsTotal ? percent(found.testsCompleted || 0, found.testsTotal) : null;
       if (id === "quality") return typeof found.testQuality === "number" ? found.testQuality : null;
       if (id === "accepted") {
         if (found.needTutor === false || !found.homeworksTotal) return null;
-        return ratio(found.homeworksAccepted || 0, found.homeworksTotal);
+        return percent(found.homeworksAccepted || 0, found.homeworksTotal);
       }
       if (id === "outstanding") {
         if (found.needTutor === false) return null;
@@ -811,28 +852,28 @@
       return METRICS.filter(([id]) => metricOn(id)).map(([id, label]) => chart(label, listed.map((course, index) => ({
         label: course.name,
         color: PALETTE[index % PALETTE.length],
-        values: days.map((day) => coursePoint((day.breakdown?.courses || []).find((item) => item.id === course.id), id)),
+        values: days.map((day) => {
+          const found = (day.breakdown?.courses || []).find((item) => item.id === course.id);
+          return coursePoint(found ? coursePicture(day, found) : null, id);
+        }),
       })))).join("");
     }
 
     function testCharts() {
+      const points = days.map(summaryOf);
       const drawn = [];
       if (metricOn("tests")) {
         drawn.push(chart("Тесты", [{
           label: "Сданы",
           color: "#5b4b8a",
-          values: days.map((day) => (day.breakdown?.tests || []).filter((item) => courseAllowed(item.courseId) && snapshotItemKept(item) && item.done).length),
+          values: points.map((item) => item ? item.testsCompleted : null),
         }]));
       }
       if (metricOn("quality")) {
         drawn.push(chart("Качество", [{
-          label: "Среднее сданных",
+          label: "Качество",
           color: "#1d5c99",
-          values: days.map((day) => {
-            const done = (day.breakdown?.tests || []).filter((item) => courseAllowed(item.courseId) && snapshotItemKept(item) && item.done && typeof item.quality === "number");
-            if (!done.length) return null;
-            return done.reduce((sum, item) => sum + item.quality, 0) / done.length;
-          }),
+          values: points.map((item) => item ? item.testQuality : null),
         }]));
       }
       return drawn.join("");
@@ -842,7 +883,7 @@
       return chart("Домашки", HOMEWORK_STATUS.map(([id, label, color]) => ({
         label,
         color,
-        values: days.map((day) => (day.breakdown?.homeworks || []).filter((item) => courseAllowed(item.courseId) && snapshotItemKept(item) && item.status === id).length),
+        values: days.map((day) => (day.breakdown?.homeworks || []).filter((item) => courseAllowed(item.courseId) && snapshotItemKept(item) && !testingOnlyName(item.name) && item.status === id).length),
       })));
     }
 
@@ -866,10 +907,6 @@
       return value.toFixed(digits).replace(".", ",");
     }
 
-    function formatPercent(value) {
-      return `${formatFixed(value, 2)}%`;
-    }
-
     function changed(current, previous, digits) {
       if (typeof current !== "number" || typeof previous !== "number") return null;
       if (digits == null) return current === previous ? null : current - previous;
@@ -889,14 +926,20 @@
       return `<span class="delta ${good ? "up" : "down"}">${esc(signed(change, digits))}${suffix || ""}</span>`;
     }
 
+    function share(done, total) {
+      return total ? percent(done, total) : null;
+    }
+
     function metricText(summary, id) {
       if (id === "tests") {
-        return `${summary.testsCompleted}/${summary.testsTotal} · ${formatPercent(ratio(summary.testsCompleted, summary.testsTotal))}`;
+        if (!summary.testsTotal) return "нет";
+        return `${summary.testsCompleted}/${summary.testsTotal} · ${formatPercent(percent(summary.testsCompleted, summary.testsTotal))}`;
       }
       if (id === "quality") return summary.testQuality == null ? "—" : formatPercent(summary.testQuality);
       if (id === "accepted") {
         if (summary.selfOnly || summary.accepted == null) return "самопроверка";
-        return `${summary.accepted}/${summary.homeworksTotal} · ${formatPercent(ratio(summary.accepted, summary.homeworksTotal))}`;
+        if (!summary.homeworksTotal) return "нет";
+        return `${summary.accepted}/${summary.homeworksTotal} · ${formatPercent(percent(summary.accepted, summary.homeworksTotal))}`;
       }
       if (id === "outstanding") {
         if (summary.selfOnly || summary.outstanding == null) return "самопроверка";
@@ -909,24 +952,14 @@
       const text = esc(metricText(current, id));
       if (!previous) return text;
       if (id === "tests") {
-        return text + deltaSpan(
-          changed(ratio(current.testsCompleted, current.testsTotal), ratio(previous.testsCompleted, previous.testsTotal), 2),
-          false,
-          2,
-          " п.п."
-        );
+        return text + deltaSpan(changed(share(current.testsCompleted, current.testsTotal), share(previous.testsCompleted, previous.testsTotal), 2), false, 2, " п.п.");
       }
       if (id === "quality") return text + deltaSpan(changed(current.testQuality, previous.testQuality, 2), false, 2, " п.п.");
       if (id === "accepted") {
         if (current.accepted == null || previous.accepted == null) return text;
         return text
           + deltaSpan(changed(current.accepted, previous.accepted, null), false, null, "")
-          + deltaSpan(
-            changed(ratio(current.accepted, current.homeworksTotal), ratio(previous.accepted, previous.homeworksTotal), 2),
-            false,
-            2,
-            " п.п."
-          );
+          + deltaSpan(changed(share(current.accepted, current.homeworksTotal), share(previous.accepted, previous.homeworksTotal), 2), false, 2, " п.п.");
       }
       if (id === "outstanding") {
         if (current.outstanding == null || previous.outstanding == null) return text;
@@ -940,21 +973,23 @@
       if (id === "tests") {
         const completed = found.testsCompleted || 0;
         const total = found.testsTotal || 0;
-        const previous = earlier ? ratio(earlier.testsCompleted || 0, earlier.testsTotal || 0) : null;
-        return `${completed}/${total} · ${esc(formatPercent(ratio(completed, total)))}${deltaSpan(changed(ratio(completed, total), previous, 2), false, 2, " п.п.")}`;
+        if (!total) return "нет";
+        const previous = earlier ? share(earlier.testsCompleted || 0, earlier.testsTotal || 0) : null;
+        return `${completed}/${total} · ${formatPercent(percent(completed, total))}${deltaSpan(changed(percent(completed, total), previous, 2), false, 2, " п.п.")}`;
       }
       if (id === "quality") {
         if (typeof found.testQuality !== "number") return "—";
         const previous = earlier && typeof earlier.testQuality === "number" ? earlier.testQuality : null;
-        return `${esc(formatPercent(found.testQuality))}${deltaSpan(changed(found.testQuality, previous, 2), false, 2, " п.п.")}`;
+        return `${formatPercent(found.testQuality)}${deltaSpan(changed(found.testQuality, previous, 2), false, 2, " п.п.")}`;
       }
       if (id === "accepted") {
         if (found.needTutor === false) return "самопроверка";
         const accepted = found.homeworksAccepted || 0;
         const total = found.homeworksTotal || 0;
+        if (!total) return "нет";
         const previousCount = earlier && earlier.needTutor !== false ? (earlier.homeworksAccepted || 0) : null;
-        const previousRatio = earlier && earlier.needTutor !== false ? ratio(earlier.homeworksAccepted || 0, earlier.homeworksTotal || 0) : null;
-        return `${accepted}/${total} · ${esc(formatPercent(ratio(accepted, total)))}${deltaSpan(changed(accepted, previousCount, null), false, null, "")}${deltaSpan(changed(ratio(accepted, total), previousRatio, 2), false, 2, " п.п.")}`;
+        const previousShare = earlier && earlier.needTutor !== false ? share(earlier.homeworksAccepted || 0, earlier.homeworksTotal || 0) : null;
+        return `${accepted}/${total} · ${formatPercent(percent(accepted, total))}${deltaSpan(changed(accepted, previousCount, null), false, null, "")}${deltaSpan(changed(percent(accepted, total), previousShare, 2), false, 2, " п.п.")}`;
       }
       if (id === "outstanding") {
         if (found.needTutor === false) return "самопроверка";
@@ -997,6 +1032,7 @@
       days.forEach((day) => {
         (day.breakdown?.[kind] || []).forEach((item) => {
           if (!courseAllowed(item.courseId) || !snapshotItemKept(item)) return;
+          if (kind === "homeworks" && testingOnlyName(item.name)) return;
           const key = `${item.courseId}:${item.lessonId}`;
           if (!map.has(key)) {
             map.set(key, { courseId: item.courseId, lessonId: item.lessonId, name: item.name, courseName: courseName(item.courseId), byDay: {} });
@@ -1028,7 +1064,7 @@
         ...days.map((day, index) => {
           const found = (day.breakdown?.courses || []).find((item) => item.id === course.id);
           const earlier = index ? (days[index - 1].breakdown?.courses || []).find((item) => item.id === course.id) : null;
-          return courseCell(found, earlier, id);
+          return courseCell(found ? coursePicture(day, found) : null, earlier ? coursePicture(days[index - 1], earlier) : null, id);
         }),
       ]));
       return { headers: ["Курс", "Показатель", ...days.map((day) => day.day)], rows, names: 2 };
@@ -1047,7 +1083,7 @@
           const previousDay = index ? days[index - 1] : null;
           const previous = previousDay ? item.byDay[previousDay.day] : null;
           const previousQuality = previous && typeof previous.quality === "number" ? previous.quality : null;
-          return `${esc(formatPercent(entry.quality))}${deltaSpan(changed(entry.quality, previousQuality, 2), false, 2, " п.п.")}`;
+          return `${formatPercent(entry.quality)}${deltaSpan(changed(entry.quality, previousQuality, 2), false, 2, " п.п.")}`;
         }),
       ]);
       return { headers: ["Курс", "Тест", ...days.map((day) => day.day)], rows, names: 2 };
@@ -1162,7 +1198,7 @@
         `<button type="button" class="pill" data-metric="${id}" aria-pressed="${metricOn(id)}">${label}</button>`
       ).join("");
       hint.textContent = period.kind === "all"
-        ? "Курсы без выбора показывают всё. Графики и таблица изменений — по сохранённым снимкам. Нижняя таблица — цифры кабинета за всё время."
+        ? "Курсы без выбора показывают всё. Графики и таблица изменений считают те же показатели, что и нижняя таблица, по сохранённым снимкам."
         : "Курсы без выбора показывают всё. Цифры кабинета за выбранный период.";
     }
 
